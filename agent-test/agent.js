@@ -17,7 +17,8 @@ const activeBrowsers = new Map();
 const launching = new Set();
 
 async function launchProfile({ profileId, email, userId, browserState }) {
-  const profileDir = path.join(os.tmpdir(), 'fiona-profiles', profileId);
+  const profileDir = path.join(os.homedir(), '.fiona', 'profiles', profileId);
+  const isFirstLaunch = !fs.existsSync(profileDir);
 
   if (process.platform === 'win32') {
     try {
@@ -29,8 +30,12 @@ async function launchProfile({ profileId, email, userId, browserState }) {
       await new Promise(r => setTimeout(r, 1200));
     } catch (_) {}
   }
-  if (fs.existsSync(profileDir)) fs.rmSync(profileDir, { recursive: true, force: true });
-  fs.mkdirSync(profileDir, { recursive: true });
+  if (isFirstLaunch) {
+    fs.mkdirSync(profileDir, { recursive: true });
+    console.log(`[FIONA] First launch — creating persistent profile: ${profileDir}`);
+  } else {
+    console.log(`[FIONA] Returning user — reusing persistent profile: ${profileDir}`);
+  }
 
   let playwrightState = null;
   let accountsIdb     = null;
@@ -59,10 +64,10 @@ async function launchProfile({ profileId, email, userId, browserState }) {
         httpOnly: !!c.httpOnly,
         sameSite: (() => {
           const s = (c.sameSite || '').toLowerCase();
-          if (s === 'no_restriction') return 'None';
-          if (s === 'strict')         return 'Strict';
-          if (s === 'lax')            return 'Lax';
-          return 'Lax';
+          if (s === 'no_restriction' || s === 'none') return 'None';
+          if (s === 'strict')                          return 'Strict';
+          if (s === 'lax')                             return 'Lax';
+          return 'None';
         })(),
       };
       const expiry = c.expires ?? c.expirationDate ?? -1;
@@ -71,10 +76,12 @@ async function launchProfile({ profileId, email, userId, browserState }) {
     });
   }
 
+  const displayName = fullName || email.split('@')[0].replace(/[._]/g, ' ');
+
+  if (isFirstLaunch) {
   const defaultDir = path.join(profileDir, 'Default');
   fs.mkdirSync(defaultDir, { recursive: true });
 
-  const displayName = fullName || email.split('@')[0].replace(/[._]/g, ' ');
   const localState = {
     profile: {
       info_cache: {
@@ -135,6 +142,9 @@ async function launchProfile({ profileId, email, userId, browserState }) {
   };
   fs.writeFileSync(path.join(defaultDir, 'Preferences'), JSON.stringify(preferences, null, 2));
   console.log(`[FIONA] Profile files written — GAIA: ${gaiaId || '(none)'}`);
+  } else {
+    console.log('[FIONA] Returning user — skipping profile writes, Chrome loads own saved state');
+  }
 
   function findChrome() {
     const c = process.platform === 'win32'
@@ -161,7 +171,6 @@ async function launchProfile({ profileId, email, userId, browserState }) {
     args: [
       '--no-first-run',
       '--no-default-browser-check',
-      '--disable-background-networking',
       '--disable-signin-promo',
       '--disable-features=SyncSetupWizardOnFirstSignin',
     ],
@@ -181,11 +190,12 @@ async function launchProfile({ profileId, email, userId, browserState }) {
         console.log('[FIONA] Dismissing profile-customization dialog');
         await newPage.locator('input[type="text"]').fill(displayName, { timeout: 3000 }).catch(() => {});
         await newPage.locator('cr-button.action-button, cr-button:has-text("Done")').first().click({ timeout: 3000 }).catch(() => {});
-      } else if (
-        url.startsWith('chrome://signin-email-confirmation') ||
-        url.startsWith('chrome://sync-setup') ||
-        url.includes('syncSetup')
-      ) {
+      } else if (url.startsWith('chrome://signin-email-confirmation')) {
+        console.log('[FIONA] Confirming Chrome sign-in (DICE step 1)');
+        await newPage
+          .locator('cr-button.action-button, cr-button:has-text("OK"), cr-button:has-text("Continue"), cr-button:has-text("Yes")')
+          .first().click({ timeout: 5000 }).catch(() => {});
+      } else if (url.startsWith('chrome://sync-setup') || url.includes('syncSetup')) {
         await newPage.locator('cr-button[class*="cancel"], button:has-text("No thanks"), button:has-text("Skip")')
           .first().click({ timeout: 3000 }).catch(() => {});
         await newPage.close().catch(() => {});
@@ -193,6 +203,7 @@ async function launchProfile({ profileId, email, userId, browserState }) {
     } catch (_) {}
   });
 
+  if (isFirstLaunch) {
   for (const originData of (playwrightState?.origins ?? [])) {
     if (!originData.localStorage?.length) continue;
     await context.addInitScript(
@@ -206,26 +217,31 @@ async function launchProfile({ profileId, email, userId, browserState }) {
       { origin: originData.origin, items: originData.localStorage },
     );
   }
+  } // end isFirstLaunch — localStorage
 
-  const cookieSrc = playwrightState?.cookies || [];
-  if (cookieSrc.length) {
-    try {
-      await context.addCookies(normalizeCookies(cookieSrc));
-      console.log(`[FIONA] ${cookieSrc.length} cookies injected`);
-    } catch (e) {
-      console.error('[FIONA] Cookie injection error:', e.message);
+  if (isFirstLaunch) {
+    const cookieSrc = playwrightState?.cookies || [];
+    if (cookieSrc.length) {
+      try {
+        await context.addCookies(normalizeCookies(cookieSrc));
+        console.log(`[FIONA] ${cookieSrc.length} cookies injected (first launch)`);
+      } catch (e) {
+        console.error('[FIONA] Cookie injection error:', e.message);
+      }
+    } else {
+      console.warn('[FIONA] No cookies in browserState');
     }
   } else {
-    console.warn('[FIONA] No cookies in browserState');
+    console.log('[FIONA] Relaunch — skipping cookie injection, Chrome uses own saved session');
   }
 
   const pages = context.pages();
   const firstTab = pages.length > 0 ? pages[0] : await context.newPage();
-  await firstTab.goto('https://accounts.google.com/ListAccounts?gpsia=1&json=1', {
+  await firstTab.goto('https://mail.google.com', {
     waitUntil: 'domcontentloaded', timeout: 20000,
   }).catch(() => {});
 
-  if (accountsIdb && Object.keys(accountsIdb).length > 0) {
+  if (isFirstLaunch && accountsIdb && Object.keys(accountsIdb).length > 0) {
     await firstTab.evaluate(async (idb) => {
       for (const [dbName, dbInfo] of Object.entries(idb)) {
         try {
@@ -273,8 +289,7 @@ async function launchProfile({ profileId, email, userId, browserState }) {
   context.on('close', () => {
     activeBrowsers.delete(profileId);
     launching.delete(profileId);
-    try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (_) {}
-    console.log(`[FIONA] Browser closed: ${profileId}`);
+    console.log(`[FIONA] Browser closed: ${profileId} — persistent profile retained at ${profileDir}`);
   });
 
   console.log(`[FIONA] Launched: ${email} — authenticated: ${authenticated}`);
