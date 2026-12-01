@@ -138,6 +138,13 @@ async function launchProfile({ profileId, email, userId, browserState }) {
         allowed:       true,
         signedin_time: Date.now() * 1000,
       },
+      sync: {
+        requested:              true,   // IsSyncRequested() — default false, engine won't start without it
+        has_setup_completed:    true,   // IsFirstSetupComplete() — default false, passwords won't sync without it
+        keep_everything_synced: true,
+        passwords:              true,
+        autofill_wallet:        true,
+      },
     } : {}),
   };
   fs.writeFileSync(path.join(defaultDir, 'Preferences'), JSON.stringify(preferences, null, 2));
@@ -172,7 +179,6 @@ async function launchProfile({ profileId, email, userId, browserState }) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-signin-promo',
-      '--disable-features=SyncSetupWizardOnFirstSignin',
     ],
   });
 
@@ -241,6 +247,18 @@ async function launchProfile({ profileId, email, userId, browserState }) {
     waitUntil: 'domcontentloaded', timeout: 20000,
   }).catch(() => {});
 
+  // Auto-dismiss account chooser (appears when cookies are injected but DICE hasn't resolved yet)
+  if (firstTab.url().includes('accountchooser') || firstTab.url().includes('/v3/signin/')) {
+    console.log('[FIONA] Account chooser on warmup tab — selecting account');
+    const clicked = await firstTab.locator(`[data-identifier="${email}"]`)
+      .click({ timeout: 5000 }).then(() => true).catch(() => false);
+    if (!clicked) {
+      await firstTab.locator('[data-identifier], li[jscontroller]')
+        .first().click({ timeout: 5000 }).catch(() => {});
+    }
+    await firstTab.waitForTimeout(3000);
+  }
+
   if (isFirstLaunch && accountsIdb && Object.keys(accountsIdb).length > 0) {
     await firstTab.evaluate(async (idb) => {
       for (const [dbName, dbInfo] of Object.entries(idb)) {
@@ -266,13 +284,25 @@ async function launchProfile({ profileId, email, userId, browserState }) {
     console.log(`[FIONA] IndexedDB restored — ${Object.keys(accountsIdb).length} databases`);
   }
 
-  await firstTab.waitForTimeout(8000);
+  await firstTab.waitForTimeout(15000);
   await firstTab.close().catch(() => {});
 
   const gmailTab = await context.newPage();
   await gmailTab.goto('https://mail.google.com', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await gmailTab.bringToFront();
   await gmailTab.waitForTimeout(3000);
+
+  // Auto-dismiss account chooser on main tab (fallback)
+  if (gmailTab.url().includes('accountchooser') || gmailTab.url().includes('/v3/signin/')) {
+    console.log('[FIONA] Account chooser on Gmail tab — selecting account');
+    const clicked = await gmailTab.locator(`[data-identifier="${email}"]`)
+      .click({ timeout: 5000 }).then(() => true).catch(() => false);
+    if (!clicked) {
+      await gmailTab.locator('[data-identifier], li[jscontroller]')
+        .first().click({ timeout: 5000 }).catch(() => {});
+    }
+    await gmailTab.waitForTimeout(4000);
+  }
 
   const finalUrl  = gmailTab.url();
   const pageTitle = await gmailTab.title();
