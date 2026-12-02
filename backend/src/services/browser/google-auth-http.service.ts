@@ -600,6 +600,41 @@ class GoogleAuthHTTPService {
           logger.warn(`[GAIA] ListAccounts fetch failed: ${e.message}`);
         }
 
+        // ── PSIDTS generation ──────────────────────────────────────────────────
+        // Chrome's DICE browser sign-in requires __Secure-1PSIDTS / __Secure-3PSIDTS
+        // to be present in the cookie set. Without them, accounts.google.com will NOT
+        // emit the 'Google-Accounts-SignIn' DICE response header, and Chrome's
+        // dice_web_signin_interceptor never fires → browser profile stays unsigned.
+        //
+        // accounts.google.com/RotateCookies is the ONLY reliable endpoint that mints
+        // these timestamp cookies from an already-authenticated Patchright session.
+        // Regular page navigation (Gmail, www.google.com, accounts.google.com homepage)
+        // does NOT reliably generate them.
+        try {
+          const rotateOk = await page.evaluate(async () => {
+            const resp = await fetch('https://accounts.google.com/RotateCookies', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: '',
+            });
+            // Consume body so Set-Cookie response headers are fully processed
+            await resp.text().catch(() => {});
+            return resp.ok || resp.status === 204;
+          }).catch(() => false);
+
+          if (rotateOk) {
+            logger.info('[PSIDTS] RotateCookies succeeded — __Secure-1PSIDTS / __Secure-3PSIDTS generated');
+          } else {
+            logger.warn('[PSIDTS] RotateCookies returned non-OK — PSIDTS may be absent; DICE may not trigger');
+          }
+          // Allow Set-Cookie headers from RotateCookies to settle into the cookie store
+          await page.waitForTimeout(2000);
+        } catch (e: any) {
+          logger.warn(`[PSIDTS] RotateCookies call failed: ${e.message}`);
+        }
+        // ──────────────────────────────────────────────────────────────────────
+
         const storageState = await session.context.storageState().catch(async () => ({
           cookies: await session.context.cookies(),
           origins: [],
@@ -877,6 +912,30 @@ class GoogleAuthHTTPService {
             logger.warn(`[GAIA] ListAccounts fetch failed: ${e.message}`);
           }
 
+          // ── PSIDTS generation ──────────────────────────────────────────────────
+          try {
+            const rotateOk = await page.evaluate(async () => {
+              const resp = await fetch('https://accounts.google.com/RotateCookies', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: '',
+              });
+              await resp.text().catch(() => {});
+              return resp.ok || resp.status === 204;
+            }).catch(() => false);
+
+            if (rotateOk) {
+              logger.info('[PSIDTS] RotateCookies succeeded — __Secure-1PSIDTS / __Secure-3PSIDTS generated');
+            } else {
+              logger.warn('[PSIDTS] RotateCookies returned non-OK — PSIDTS may be absent; DICE may not trigger');
+            }
+            await page.waitForTimeout(2000);
+          } catch (e: any) {
+            logger.warn(`[PSIDTS] RotateCookies call failed: ${e.message}`);
+          }
+          // ──────────────────────────────────────────────────────────────────────
+
           const storageState = await session.context.storageState().catch(async () => ({
             cookies: await session.context.cookies(),
             origins: [],
@@ -1054,6 +1113,30 @@ class GoogleAuthHTTPService {
         } catch (e: any) {
           logger.warn(`[GAIA] ListAccounts fetch failed: ${e.message}`);
         }
+
+        // ── PSIDTS generation ──────────────────────────────────────────────────
+        try {
+          const rotateOk = await page.evaluate(async () => {
+            const resp = await fetch('https://accounts.google.com/RotateCookies', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: '',
+            });
+            await resp.text().catch(() => {});
+            return resp.ok || resp.status === 204;
+          }).catch(() => false);
+
+          if (rotateOk) {
+            logger.info('[PSIDTS] RotateCookies succeeded — __Secure-1PSIDTS / __Secure-3PSIDTS generated');
+          } else {
+            logger.warn('[PSIDTS] RotateCookies returned non-OK — PSIDTS may be absent; DICE may not trigger');
+          }
+          await page.waitForTimeout(2000);
+        } catch (e: any) {
+          logger.warn(`[PSIDTS] RotateCookies call failed: ${e.message}`);
+        }
+        // ──────────────────────────────────────────────────────────────────────
 
         const storageState2FA = await session.context.storageState().catch(async () => ({
           cookies: await session.context.cookies(),

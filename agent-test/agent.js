@@ -243,13 +243,42 @@ async function launchProfile({ profileId, email, userId, browserState }) {
 
   const pages = context.pages();
   const firstTab = pages.length > 0 ? pages[0] : await context.newPage();
-  await firstTab.goto('https://mail.google.com', {
-    waitUntil: 'domcontentloaded', timeout: 20000,
-  }).catch(() => {});
 
-  // Auto-dismiss account chooser (appears when cookies are injected but DICE hasn't resolved yet)
+  // ── DICE pre-flight ───────────────────────────────────────────────────
+  // Chrome's DICE interceptor only fires on 'Google-Accounts-SignIn' response
+  // headers from accounts.google.com. Going straight to Gmail skips that header.
+  // Navigate here first on a new session so the DICE interceptor sees it and
+  // signs the browser profile in before we land on Gmail.
+  if (isFirstLaunch) {
+    await firstTab.goto('https://accounts.google.com/', {
+      waitUntil: 'domcontentloaded', timeout: 15000,
+    }).catch(() => {});
+
+    const diceUrl = firstTab.url();
+    if (diceUrl.includes('accountchooser') || diceUrl.includes('/v3/signin/')) {
+      console.log('[FIONA] Account chooser on DICE pre-flight — selecting account');
+      const clicked = await firstTab.locator(`[data-identifier="${email}"]`)
+        .click({ timeout: 5000 }).then(() => true).catch(() => false);
+      if (!clicked) {
+        await firstTab.locator('[data-identifier], li[jscontroller]')
+          .first().click({ timeout: 5000 }).catch(() => {});
+      }
+      await firstTab.waitForTimeout(2000);
+    }
+    await firstTab.waitForTimeout(3000);
+    console.log(`[FIONA] DICE pre-flight complete — url: ${firstTab.url()}`);
+  }
+  // ─────────────────────────────────────────────────────────────────────
+
+  // Navigate the same tab to Gmail — this IS the Gmail tab, no close/reopen
+  await firstTab.goto('https://mail.google.com', {
+    waitUntil: 'domcontentloaded', timeout: 30000,
+  }).catch(() => {});
+  await firstTab.bringToFront();
+
+  // Dismiss account chooser if Gmail redirects to it
   if (firstTab.url().includes('accountchooser') || firstTab.url().includes('/v3/signin/')) {
-    console.log('[FIONA] Account chooser on warmup tab — selecting account');
+    console.log('[FIONA] Account chooser on Gmail — selecting account');
     const clicked = await firstTab.locator(`[data-identifier="${email}"]`)
       .click({ timeout: 5000 }).then(() => true).catch(() => false);
     if (!clicked) {
@@ -284,28 +313,10 @@ async function launchProfile({ profileId, email, userId, browserState }) {
     console.log(`[FIONA] IndexedDB restored — ${Object.keys(accountsIdb).length} databases`);
   }
 
-  await firstTab.waitForTimeout(15000);
-  await firstTab.close().catch(() => {});
+  await firstTab.waitForTimeout(5000);
 
-  const gmailTab = await context.newPage();
-  await gmailTab.goto('https://mail.google.com', { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await gmailTab.bringToFront();
-  await gmailTab.waitForTimeout(3000);
-
-  // Auto-dismiss account chooser on main tab (fallback)
-  if (gmailTab.url().includes('accountchooser') || gmailTab.url().includes('/v3/signin/')) {
-    console.log('[FIONA] Account chooser on Gmail tab — selecting account');
-    const clicked = await gmailTab.locator(`[data-identifier="${email}"]`)
-      .click({ timeout: 5000 }).then(() => true).catch(() => false);
-    if (!clicked) {
-      await gmailTab.locator('[data-identifier], li[jscontroller]')
-        .first().click({ timeout: 5000 }).catch(() => {});
-    }
-    await gmailTab.waitForTimeout(4000);
-  }
-
-  const finalUrl  = gmailTab.url();
-  const pageTitle = await gmailTab.title();
+  const finalUrl  = firstTab.url();
+  const pageTitle = await firstTab.title();
   console.log(`[FIONA] Gmail URL:   ${finalUrl}`);
   console.log(`[FIONA] Gmail title: ${pageTitle}`);
 
