@@ -19,6 +19,7 @@ import {
   Settings,
   UserCheck,
   Cloud,
+  Send,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -138,6 +139,7 @@ export default function AdminLayout({
       { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
       { name: 'Settings', href: '/admin/settings', icon: Settings },
       { name: 'Cloudflare', href: '/admin/settings/cloudflare', icon: Cloud },
+      { name: 'Telegram', href: '/admin/settings/telegram', icon: Send },
     ],
   };
 

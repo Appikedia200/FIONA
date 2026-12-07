@@ -11,6 +11,7 @@ import {
   Database,
   BarChart3,
   Settings,
+  Send,
   LogOut
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -113,6 +114,7 @@ export default function DashboardLayout({
     { name: 'Profiles', href: '/profiles', icon: Database },
     { name: 'Analytics', href: '/analytics', icon: BarChart3 },
     { name: 'Settings', href: '/settings', icon: Settings },
+    { name: 'Telegram', href: '/settings/telegram', icon: Send },
   ];
 
   const isActive = (href: string) => {

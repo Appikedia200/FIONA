@@ -28,6 +28,7 @@ import adminDomainsRoutes from './routes/admin/domains.routes';
 import adminProxiesRoutes from './routes/admin/proxies.routes';
 import adminWorkersRoutes from './routes/admin/workers.routes';
 import adminSettingsRoutes from './routes/admin/settings.routes';
+import adminTelegramRoutes from './routes/admin/telegram.routes';
 import adminCloudflareSettingsRoutes from './routes/admin/settings/cloudflare.routes';
 import adminCloudflareAccountsRoutes from './routes/admin/settings/cloudflare-accounts.routes';
 import adminSecurityIPShieldRoutes from './routes/admin/security/ipshield.routes';
@@ -43,6 +44,7 @@ import technicianProfilesRoutes from './routes/technician/profiles.routes';
 import technicianAnalyticsRoutes from './routes/technician/analytics.routes';
 import technicianDeploymentsRoutes from './routes/technician/deployments.routes';
 import technicianSettingsRoutes from './routes/technician/settings.routes';
+import technicianTelegramRoutes from './routes/technician/telegram.routes';
 import technicianStatsRoutes from './routes/technician/stats.routes';
 import technicianDomainsRoutes from './routes/technician/domains.routes';
 
@@ -161,6 +163,7 @@ app.use('/api/admin/domains', adminDomainsRoutes);
 app.use('/api/admin/proxies', adminProxiesRoutes);
 app.use('/api/admin/workers', adminWorkersRoutes);
 app.use('/api/admin/settings', adminSettingsRoutes);
+app.use('/api/admin/telegram', adminTelegramRoutes);
 app.use('/api/admin/settings/cloudflare', adminCloudflareSettingsRoutes);
 app.use('/api/admin/settings/cloudflare', adminCloudflareAccountsRoutes);
 app.use('/api/admin/security/ip-shield', adminSecurityIPShieldRoutes);
@@ -178,6 +181,7 @@ app.use('/api/deployments', technicianDeploymentsRoutes);
 app.use('/api/domains', technicianDomainsRoutes);
 app.use('/api/settings', technicianSettingsRoutes);
 app.use('/api/technician/stats', technicianStatsRoutes);
+app.use('/api/technician/telegram', technicianTelegramRoutes);
 
 // Public routes
 app.use('/api/capture', publicCaptureRoutes);

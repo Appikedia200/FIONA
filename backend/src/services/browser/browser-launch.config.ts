@@ -78,8 +78,15 @@ export const getBrowserContextConfig = (fingerprint?: BrowserFingerprint): Brows
   const width = fingerprint?.screenWidth || 1366;
   const height = fingerprint?.screenHeight || 768;
 
+  const isMobile = !!(fingerprint?.platform && (
+    fingerprint.platform === 'iPhone' ||
+    fingerprint.platform === 'iPad' ||
+    fingerprint.platform.toLowerCase().includes('android') ||
+    fingerprint.platform.toLowerCase().includes('linux arm')
+  ));
+
   if (fingerprint) {
-    logger.info(`[FINGERPRINT] Applying context: ${width}x${height}, neutral US locale`);
+    logger.info(`[FINGERPRINT] Applying context: ${width}x${height}, neutral US locale, mobile: ${isMobile}`);
   }
 
   return {
@@ -94,6 +101,8 @@ export const getBrowserContextConfig = (fingerprint?: BrowserFingerprint): Brows
     
     // Ignore HTTPS errors
     ignoreHTTPSErrors: true,
+    isMobile,
+    hasTouch: isMobile,
     
     // Set device scale factor from victim's pixel ratio
     deviceScaleFactor: fingerprint?.pixelRatio || 1,

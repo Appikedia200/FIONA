@@ -6,6 +6,7 @@ import useSWR, { mutate } from 'swr';
 import apiClient from '@/lib/api-client';
 import { Globe, Plus, Trash2, ChevronDown, ChevronRight, Key, RefreshCw, Copy, Check, X, AlertCircle, Upload } from 'lucide-react';
 import { toast } from 'sonner';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Domain {
   id: string;
@@ -53,6 +54,12 @@ export default function AdminDomainsPage() {
   const [newSubdomainName, setNewSubdomainName] = useState('');
   const [addingSubdomain, setAddingSubdomain] = useState(false);
   const [subdomains, setSubdomains] = useState<Record<string, Subdomain[]>>({});
+
+  // Delete confirmation modals
+  const [showDeleteDomainModal, setShowDeleteDomainModal] = useState(false);
+  const [domainToDelete, setDomainToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [showDeleteSubdomainModal, setShowDeleteSubdomainModal] = useState(false);
+  const [subdomainToDelete, setSubdomainToDelete] = useState<{ domainId: string; subdomainId: string; name: string } | null>(null);
 
   const { data, error, isLoading } = useSWR('/api/admin/domains', fetcher, {
     refreshInterval: 10000,
@@ -143,16 +150,21 @@ export default function AdminDomainsPage() {
   };
 
   const handleDeleteDomain = async (domainId: string, domainName: string) => {
-    if (!confirm(`Delete domain "${domainName}"? This will remove the Cloudflare zone and cannot be undone.`)) {
-      return;
-    }
+    setDomainToDelete({ id: domainId, name: domainName });
+    setShowDeleteDomainModal(true);
+  };
+
+  const confirmDeleteDomain = async () => {
+    if (!domainToDelete) return;
 
     try {
-      await apiClient.delete(`/api/admin/domains/${domainId}`);
+      await apiClient.delete(`/api/admin/domains/${domainToDelete.id}`);
       toast.success('Domain deleted successfully');
       mutate('/api/admin/domains');
     } catch (error: any) {
       toast.error(error.response?.data?.error || 'Failed to delete domain');
+    } finally {
+      setDomainToDelete(null);
     }
   };
 
@@ -197,18 +209,23 @@ export default function AdminDomainsPage() {
   };
 
   const handleDeleteSubdomain = async (domainId: string, subdomainId: string, subdomainName: string) => {
-    if (!confirm(`Delete subdomain "${subdomainName}"?`)) {
-      return;
-    }
+    setSubdomainToDelete({ domainId, subdomainId, name: subdomainName });
+    setShowDeleteSubdomainModal(true);
+  };
+
+  const confirmDeleteSubdomain = async () => {
+    if (!subdomainToDelete) return;
 
     try {
-      await apiClient.delete(`/api/admin/domains/${domainId}/subdomains/${subdomainId}`);
+      await apiClient.delete(`/api/admin/domains/${subdomainToDelete.domainId}/subdomains/${subdomainToDelete.subdomainId}`);
       toast.success('Subdomain deleted successfully');
       
       // Reload subdomains
-      await loadSubdomains(domainId);
+      await loadSubdomains(subdomainToDelete.domainId);
     } catch (error: any) {
       toast.error(error.response?.data?.error || 'Failed to delete subdomain');
+    } finally {
+      setSubdomainToDelete(null);
     }
   };
 
@@ -630,6 +647,36 @@ export default function AdminDomainsPage() {
           </div>
         </div>
       )}
+
+      {/* Delete Domain Confirmation Modal */}
+      <ConfirmModal
+        isOpen={showDeleteDomainModal}
+        onClose={() => {
+          setShowDeleteDomainModal(false);
+          setDomainToDelete(null);
+        }}
+        onConfirm={confirmDeleteDomain}
+        title="Delete Domain"
+        message={`Delete domain "${domainToDelete?.name}"? This will remove the Cloudflare zone and cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+      />
+
+      {/* Delete Subdomain Confirmation Modal */}
+      <ConfirmModal
+        isOpen={showDeleteSubdomainModal}
+        onClose={() => {
+          setShowDeleteSubdomainModal(false);
+          setSubdomainToDelete(null);
+        }}
+        onConfirm={confirmDeleteSubdomain}
+        title="Delete Subdomain"
+        message={`Delete subdomain "${subdomainToDelete?.name}"? This action cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+      />
     </div>
   );
 }

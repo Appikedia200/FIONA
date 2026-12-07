@@ -69,14 +69,13 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
     /* Progress bar */
     #progressBar {
       display: none;
-      position: absolute;
+      position: fixed;
       top: 0;
       left: 0;
       width: 100%;
       height: 4px;
       background: #e8eaed;
-      z-index: 10;
-      border-radius: 28px 28px 0 0;
+      z-index: 9999;
       overflow: hidden;
     }
     #progressBar.visible { display: block; }
