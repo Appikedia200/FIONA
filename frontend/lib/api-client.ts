@@ -7,7 +7,10 @@ function getToken(): string | null {
   return localStorage.getItem('token') ?? localStorage.getItem('fiona_token') ?? null
 }
 
-const axiosInstance = axios.create({ baseURL: API_URL })
+const axiosInstance = axios.create({ 
+  baseURL: API_URL,
+  timeout: 10000, // 10 second timeout
+})
 
 axiosInstance.interceptors.request.use((config) => {
   const token = getToken()
