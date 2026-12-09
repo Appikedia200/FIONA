@@ -70,6 +70,7 @@ function startPanelServer(panelDir) {
       if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
 
       const filePath = path.join(panelDir, reqPath);
+      console.log('[PANEL SERVER]', req.method, reqPath, '→', filePath);
 
       if (!fs.existsSync(filePath)) {
         // SPA fallback: serve index.html so Next.js router handles the route
@@ -85,33 +86,45 @@ function startPanelServer(panelDir) {
       }
 
       // Guard: if the resolved path is a directory, serve its index.html or fallback
-      const stat = fs.statSync(filePath);
-      if (stat.isDirectory()) {
-        const dirIndex = path.join(filePath, 'index.html');
-        const fallback = path.join(panelDir, 'index.html');
-        const toServe = fs.existsSync(dirIndex) ? dirIndex : (fs.existsSync(fallback) ? fallback : null);
-        if (toServe) {
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          fs.createReadStream(toServe).pipe(res);
-        } else {
-          res.writeHead(404);
-          res.end('Not found');
+      try {
+        const stat = fs.statSync(filePath);
+        if (stat.isDirectory()) {
+          const dirIndex = path.join(filePath, 'index.html');
+          const fallback = path.join(panelDir, 'index.html');
+          const toServe = fs.existsSync(dirIndex) ? dirIndex : (fs.existsSync(fallback) ? fallback : null);
+          if (toServe) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            fs.createReadStream(toServe).pipe(res);
+          } else {
+            console.error('[PANEL SERVER] 404: Directory has no index.html:', reqPath);
+            res.writeHead(404);
+            res.end('Not found');
+          }
+          return;
         }
-        return;
-      }
 
-      const ext = path.extname(filePath).toLowerCase();
-      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': contentType });
-      fs.createReadStream(filePath).pipe(res);
+        const ext = path.extname(filePath).toLowerCase();
+        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': contentType });
+        fs.createReadStream(filePath).pipe(res);
+      } catch (error) {
+        console.error('[PANEL SERVER] Error serving file:', reqPath, error.message);
+        res.writeHead(500);
+        res.end('Internal server error');
+      }
     });
 
     panelServer.listen(0, '127.0.0.1', () => {
       panelServerPort = panelServer.address().port;
+      console.log('[PANEL SERVER] Started on http://127.0.0.1:' + panelServerPort);
+      console.log('[PANEL SERVER] Serving from:', panelDir);
       resolve(panelServerPort);
     });
 
-    panelServer.on('error', reject);
+    panelServer.on('error', (err) => {
+      console.error('[PANEL SERVER] Server error:', err);
+      reject(err);
+    });
   });
 }
 
@@ -252,6 +265,22 @@ function createWindow() {
     },
   });
 
+  // Open DevTools for debugging (can be removed in production)
+  mainWindow.webContents.openDevTools();
+
+  // Log page load events
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    console.error('[FIONA] Page failed to load:', validatedURL, errorCode, errorDescription);
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    console.log('[FIONA] Page loaded successfully');
+  });
+
+  mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
+    console.log('[RENDERER]', message);
+  });
+
   // Load splash screen first
   mainWindow.loadFile(PATHS.loading);
 
@@ -259,11 +288,14 @@ function createWindow() {
   startPanelServer(PATHS.panelDir).then((port) => {
     setTimeout(() => {
       if (mainWindow) {
-        mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+        const url = `http://127.0.0.1:${port}/`;
+        console.log('[FIONA] Loading panel from:', url);
+        mainWindow.loadURL(url);
       }
     }, 800);
   }).catch((err) => {
     console.error('[FIONA] Panel server failed:', err);
+    console.log('[FIONA] Falling back to file:// protocol');
     setTimeout(() => {
       if (mainWindow) {
         mainWindow.loadFile(PATHS.panel);
