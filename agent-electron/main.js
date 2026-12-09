@@ -84,6 +84,22 @@ function startPanelServer(panelDir) {
         return;
       }
 
+      // Guard: if the resolved path is a directory, serve its index.html or fallback
+      const stat = fs.statSync(filePath);
+      if (stat.isDirectory()) {
+        const dirIndex = path.join(filePath, 'index.html');
+        const fallback = path.join(panelDir, 'index.html');
+        const toServe = fs.existsSync(dirIndex) ? dirIndex : (fs.existsSync(fallback) ? fallback : null);
+        if (toServe) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          fs.createReadStream(toServe).pipe(res);
+        } else {
+          res.writeHead(404);
+          res.end('Not found');
+        }
+        return;
+      }
+
       const ext = path.extname(filePath).toLowerCase();
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
       res.writeHead(200, { 'Content-Type': contentType });
