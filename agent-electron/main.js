@@ -1,9 +1,16 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu } = require('electron');
 const { fork, execFile } = require('child_process');
+const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const Store = require('electron-store');
+
+// Handle --quit argument sent by NSIS during reinstall
+if (process.argv.includes('--quit')) {
+  app.quit();
+  process.exit(0);
+}
 
 const store = new Store();
 let mainWindow = null;
@@ -24,6 +31,9 @@ const PATHS = {
   panel: IS_PACKAGED
     ? path.join(RESOURCES_PATH, 'panel/index.html')
     : path.join(__dirname, 'panel/index.html'),
+  panelDir: IS_PACKAGED
+    ? path.join(RESOURCES_PATH, 'panel')
+    : path.join(__dirname, 'panel'),
   patchright: path.join(
     __dirname,
     'node_modules',
@@ -32,6 +42,62 @@ const PATHS = {
   ),
   loading: path.join(__dirname, 'loading.html'),
 };
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.map': 'application/json',
+};
+
+let panelServer = null;
+let panelServerPort = null;
+
+function startPanelServer(panelDir) {
+  return new Promise((resolve, reject) => {
+    panelServer = http.createServer((req, res) => {
+      let reqPath = req.url.split('?')[0];
+      if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
+
+      const filePath = path.join(panelDir, reqPath);
+
+      if (!fs.existsSync(filePath)) {
+        // SPA fallback: serve index.html so Next.js router handles the route
+        const indexPath = path.join(panelDir, 'index.html');
+        if (fs.existsSync(indexPath)) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          fs.createReadStream(indexPath).pipe(res);
+        } else {
+          res.writeHead(404);
+          res.end('Not found');
+        }
+        return;
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': contentType });
+      fs.createReadStream(filePath).pipe(res);
+    });
+
+    panelServer.listen(0, '127.0.0.1', () => {
+      panelServerPort = panelServer.address().port;
+      resolve(panelServerPort);
+    });
+
+    panelServer.on('error', reject);
+  });
+}
 
 // ─── MACHINE ID ──────────────────────────────────────────────────────────────
 function getMachineId() {
@@ -173,10 +239,21 @@ function createWindow() {
   // Load splash screen first
   mainWindow.loadFile(PATHS.loading);
 
-  // Then load panel after delay
-  setTimeout(() => {
-    mainWindow.loadFile(PATHS.panel);
-  }, 800);
+  // Start local HTTP server so Next.js /_next/ paths resolve correctly
+  startPanelServer(PATHS.panelDir).then((port) => {
+    setTimeout(() => {
+      if (mainWindow) {
+        mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+      }
+    }, 800);
+  }).catch((err) => {
+    console.error('[FIONA] Panel server failed:', err);
+    setTimeout(() => {
+      if (mainWindow) {
+        mainWindow.loadFile(PATHS.panel);
+      }
+    }, 800);
+  });
 
   mainWindow.on('close', (event) => {
     if (!app.isQuitting) {
@@ -287,6 +364,9 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   app.isQuitting = true;
   stopAgent();
+  if (panelServer) {
+    panelServer.close();
+  }
 });
 
 app.on('activate', () => {

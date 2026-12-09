@@ -142,6 +142,26 @@ export default function AdminBillingPage() {
     }
   };
 
+  const handleGrantSubscription = async (userId: string, months: number = 1) => {
+    if (!confirm(`Grant ${months}-month subscription to this user?`)) return;
+    try {
+      const res = await fetch(`${API}/api/admin/billing/users/${userId}/subscription`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ months }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('Subscription granted!');
+        fetchData();
+      } else {
+        alert(data.error || 'Failed to grant subscription');
+      }
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
   if (loading) {
     return (
       <div style={{ padding: '32px 24px', maxWidth: '1400px', margin: '0 auto' }}>
@@ -340,6 +360,21 @@ export default function AdminBillingPage() {
                   <td style={{ padding: '16px' }}>
                     <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
                       <button
+                        onClick={() => handleGrantSubscription(tech.id, 1)}
+                        style={{
+                          backgroundColor: '#3B82F6',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          borderRadius: '6px',
+                          padding: '6px 12px',
+                          fontSize: '12px',
+                          cursor: 'pointer',
+                        }}
+                        title="Grant 1 Month"
+                      >
+                        +30d
+                      </button>
+                      <button
                         onClick={() => handleGrantLifetime(tech.id)}
                         style={{
                           backgroundColor: '#10B981',
@@ -441,6 +476,29 @@ export default function AdminBillingPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <button
                 onClick={() => {
+                  handleGrantSubscription(selectedUser.id, 1);
+                  setSelectedUser(null);
+                }}
+                style={{
+                  backgroundColor: '#3B82F6',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '12px',
+                  fontSize: '14px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                }}
+              >
+                Grant 1 Month (+30d)
+              </button>
+
+              <button
+                onClick={() => {
                   handleGrantLifetime(selectedUser.id);
                   setSelectedUser(null);
                 }}
@@ -469,7 +527,7 @@ export default function AdminBillingPage() {
                   setSelectedUser(null);
                 }}
                 style={{
-                  backgroundColor: '#3B82F6',
+                  backgroundColor: '#EF4444',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
