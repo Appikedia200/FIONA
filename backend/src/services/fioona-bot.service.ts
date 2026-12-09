@@ -3,15 +3,12 @@ import { logger } from '../utils/logger.util';
 import axios from 'axios';
 import bcrypt from 'bcryptjs';
 
-// Use require for CommonJS module
-const TelegramBot = require('node-telegram-bot-api');
-
 class FionaBotService {
   private bot: any = null;
   private userCurrency: Map<string, string> = new Map(); // chatId -> last selected currency
   private verificationInterval: NodeJS.Timeout | null = null;
 
-  initialize() {
+  async initialize() {
     const token = process.env.FIOONA_BOT_TOKEN;
     
     if (!token) {
@@ -19,11 +16,18 @@ class FionaBotService {
       return;
     }
 
-    this.bot = new TelegramBot(token, { polling: true });
-    logger.success('Fioona Bot initialized');
+    try {
+      // Dynamic import for CommonJS module compatibility
+      const TelegramBot = (await import('node-telegram-bot-api')).default;
+      this.bot = new TelegramBot(token, { polling: true });
+      logger.success('Fioona Bot initialized');
 
-    this.setupHandlers();
-    this.startVerificationJob();
+      this.setupHandlers();
+      this.startVerificationJob();
+    } catch (error: any) {
+      logger.error('Failed to initialize Telegram bot:', error.message);
+      logger.warn('Telegram bot disabled due to initialization error');
+    }
   }
 
   private setupHandlers() {
