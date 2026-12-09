@@ -24,7 +24,7 @@ export async function requireActiveSubscription(
 
     // Fetch subscription
     const subscription = await prisma.subscription.findUnique({
-      where: { userId: user.userId },
+      where: { userId: user.id },
     });
 
     // No subscription found

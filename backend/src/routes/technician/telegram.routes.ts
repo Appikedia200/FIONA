@@ -11,7 +11,7 @@ router.use(requireActiveSubscription);
 /** GET /api/technician/telegram/bots - Get technician's own bots */
 router.get('/bots', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
     const bots = await prisma.telegramBot.findMany({
@@ -37,7 +37,7 @@ router.get('/bots', async (req: Request, res: Response) => {
 /** POST /api/technician/telegram/bots - Add bot (linked to technician) */
 router.post('/bots', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
     const { name, token, chatId } = req.body;
@@ -73,7 +73,7 @@ router.post('/bots', async (req: Request, res: Response) => {
 /** PATCH /api/technician/telegram/bots/:id - Update own bot */
 router.patch('/bots/:id', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
     const { name, chatId, active } = req.body;
@@ -103,7 +103,7 @@ router.patch('/bots/:id', async (req: Request, res: Response) => {
 /** DELETE /api/technician/telegram/bots/:id - Delete own bot */
 router.delete('/bots/:id', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
     await prisma.telegramBot.delete({
@@ -118,7 +118,7 @@ router.delete('/bots/:id', async (req: Request, res: Response) => {
 /** POST /api/technician/telegram/test - Test own bots */
 router.post('/test', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
     const bots = await prisma.telegramBot.findMany({

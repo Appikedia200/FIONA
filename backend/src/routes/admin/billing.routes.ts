@@ -1,11 +1,13 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../../config/database';
 import { requireAdmin } from '../../middleware/rbac.middleware';
+import { authMiddleware } from '../../middleware/auth.middleware';
 import { logger } from '../../utils/logger.util';
 
 const router = Router();
 
-// Apply requireAdmin to all routes
+// Apply auth then admin check to all routes
+router.use(authMiddleware);
 router.use(requireAdmin);
 
 /**
@@ -77,7 +79,7 @@ router.get('/payments/pending', async (req: Request, res: Response) => {
 router.post('/payments/:paymentId/confirm', async (req: Request, res: Response) => {
   try {
     const { paymentId } = req.params;
-    const adminUserId = (req as any).user?.userId;
+    const adminUserId = (req as any).user?.id;
 
     // Find payment
     const payment = await prisma.payment.findUnique({
@@ -211,6 +213,48 @@ router.post('/users/:userId/lifetime', async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     logger.error('Grant lifetime error:', error.message);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/admin/billing/users/:userId/subscription
+ * Manually grant a N-month subscription to a user
+ */
+router.post('/users/:userId/subscription', async (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { months = 1 } = req.body;
+
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + months * 30);
+
+    await prisma.subscription.upsert({
+      where: { userId },
+      create: {
+        userId,
+        status: 'ACTIVE',
+        isLifetime: false,
+        expiresAt,
+      },
+      update: {
+        status: 'ACTIVE',
+        isLifetime: false,
+        expiresAt,
+      },
+    });
+
+    // Also make sure user is ACTIVE
+    await prisma.user.update({
+      where: { id: userId },
+      data: { status: 'ACTIVE' },
+    });
+
+    logger.success(`${months}-month subscription granted to user ${userId}`);
+
+    return res.json({ success: true, message: `${months}-month subscription granted.` });
+  } catch (error: any) {
+    logger.error('Grant subscription error:', error.message);
     return res.status(500).json({ success: false, error: error.message });
   }
 });

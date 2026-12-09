@@ -41,7 +41,7 @@ router.post('/bots', async (req: Request, res: Response) => {
     if (!checkData.ok)
       return res.status(400).json({ success: false, error: `Invalid token: ${checkData.description}` });
 
-    const adminUserId = (req as any).user?.userId ?? null;
+    const adminUserId = (req as any).user?.id ?? null;
     const bot = await prisma.telegramBot.create({ data: { name, token, chatId, active: true, userId: adminUserId } });
     res.json({
       success: true,

@@ -1,12 +1,12 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../../config/database';
-import { requireAuth } from '../../middleware/auth.middleware';
+import { authMiddleware } from '../../middleware/auth.middleware';
 import { logger } from '../../utils/logger.util';
 
 const router = Router();
 
-// Apply requireAuth to all routes
-router.use(requireAuth);
+// Apply auth middleware to all routes
+router.use(authMiddleware);
 
 /**
  * GET /api/technician/billing/status
@@ -14,7 +14,7 @@ router.use(requireAuth);
  */
 router.get('/status', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
 
     if (!userId) {
       return res.status(401).json({ success: false, error: 'Not authenticated' });
@@ -75,7 +75,7 @@ router.get('/status', async (req: Request, res: Response) => {
  */
 router.post('/payment', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.userId;
+    const userId = (req as any).user?.id;
 
     if (!userId) {
       return res.status(401).json({ success: false, error: 'Not authenticated' });
