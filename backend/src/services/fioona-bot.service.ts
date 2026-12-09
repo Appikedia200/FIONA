@@ -1,11 +1,11 @@
-import TelegramBot from 'node-telegram-bot-api';
+import TelegramBot = require('node-telegram-bot-api');
 import prisma from '../config/database';
 import { logger } from '../utils/logger.util';
 import axios from 'axios';
 import bcrypt from 'bcryptjs';
 
 class FionaBotService {
-  private bot: any = null;
+  private bot: TelegramBot | null = null;
   private userCurrency: Map<string, string> = new Map(); // chatId -> last selected currency
   private verificationInterval: NodeJS.Timeout | null = null;
 
@@ -17,7 +17,7 @@ class FionaBotService {
       return;
     }
 
-    this.bot = new (TelegramBot as any)(token, { polling: true });
+    this.bot = new TelegramBot(token, { polling: true });
     logger.success('Fioona Bot initialized');
 
     this.setupHandlers();
