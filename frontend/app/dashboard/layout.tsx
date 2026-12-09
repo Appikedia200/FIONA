@@ -12,9 +12,12 @@ import {
   BarChart3,
   Settings,
   Send,
+  DollarSign,
   LogOut
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import SubscriptionExpiredOverlay from '@/components/SubscriptionExpiredOverlay';
+import AgentStatusBadge from '@/components/AgentStatusBadge';
 
 export default function DashboardLayout({
   children,
@@ -26,6 +29,7 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const [currentTime, setCurrentTime] = useState('');
   const [activeSessions, setActiveSessions] = useState(0);
+  const [subscriptionExpired, setSubscriptionExpired] = useState(false);
 
   // Auth guard with loading state
   useEffect(() => {
@@ -61,6 +65,16 @@ export default function DashboardLayout({
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
         });
+        
+        // Check for subscription expired
+        if (response.status === 402) {
+          const data = await response.json();
+          if (data.code === 'SUBSCRIPTION_EXPIRED' || data.code === 'NO_SUBSCRIPTION') {
+            setSubscriptionExpired(true);
+            return;
+          }
+        }
+        
         const data = await response.json();
         if (data.success) {
           setActiveSessions(data.sessions?.length || 0);
@@ -72,6 +86,34 @@ export default function DashboardLayout({
     fetchActiveSessions();
     const interval = setInterval(fetchActiveSessions, 5000);
     return () => clearInterval(interval);
+  }, [user]);
+  
+  // Global 402 interceptor for subscription checks
+  useEffect(() => {
+    if (!user) return;
+    
+    const originalFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await originalFetch(...args);
+      
+      if (response.status === 402 && args[0]?.toString().includes('/api/')) {
+        const clone = response.clone();
+        try {
+          const data = await clone.json();
+          if (data.code === 'SUBSCRIPTION_EXPIRED' || data.code === 'NO_SUBSCRIPTION') {
+            setSubscriptionExpired(true);
+          }
+        } catch (e) {
+          // Ignore JSON parse errors
+        }
+      }
+      
+      return response;
+    };
+    
+    return () => {
+      window.fetch = originalFetch;
+    };
   }, [user]);
 
   // Show loading spinner while auth is resolving
@@ -113,6 +155,7 @@ export default function DashboardLayout({
     { name: 'Domains', href: '/domains', icon: Layers },
     { name: 'Profiles', href: '/profiles', icon: Database },
     { name: 'Analytics', href: '/analytics', icon: BarChart3 },
+    { name: 'Billing', href: '/settings/billing', icon: DollarSign },
     { name: 'Settings', href: '/settings', icon: Settings },
     { name: 'Telegram', href: '/settings/telegram', icon: Send },
   ];
@@ -142,7 +185,11 @@ export default function DashboardLayout({
           height: '100vh',
           left: 0,
           top: 0,
+          overflowY: 'auto',
+          scrollbarWidth: 'thin',
+          scrollbarColor: '#1E2433 transparent',
         }}
+        className="dashboard-sidebar"
       >
         <div 
           style={{ 
@@ -289,6 +336,7 @@ export default function DashboardLayout({
             {getPageTitle()}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <AgentStatusBadge />
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div 
                 style={{
@@ -326,6 +374,10 @@ export default function DashboardLayout({
         </main>
       </div>
 
+      {subscriptionExpired && (
+        <SubscriptionExpiredOverlay onClose={() => setSubscriptionExpired(false)} />
+      )}
+
       <style jsx global>{`
         @keyframes pulse {
           0%, 100% {
@@ -334,6 +386,23 @@ export default function DashboardLayout({
           50% {
             opacity: 0.5;
           }
+        }
+        
+        .dashboard-sidebar::-webkit-scrollbar {
+          width: 4px;
+        }
+        
+        .dashboard-sidebar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        
+        .dashboard-sidebar::-webkit-scrollbar-thumb {
+          background: #1E2433;
+          border-radius: 4px;
+        }
+        
+        .dashboard-sidebar::-webkit-scrollbar-thumb:hover {
+          background: #2D3748;
         }
       `}</style>
     </div>

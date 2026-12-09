@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FIONA</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 100%;
+      height: 100vh;
+      background-color: #0C0E14;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+
+    .logo {
+      font-size: 72px;
+      font-weight: 700;
+      color: #FFFFFF;
+      letter-spacing: 16px;
+      margin-bottom: 24px;
+      text-shadow: 0 0 40px rgba(59, 130, 246, 0.5);
+    }
+
+    .subtitle {
+      font-size: 14px;
+      font-weight: 500;
+      color: #64748B;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      margin-bottom: 48px;
+    }
+
+    .loader {
+      display: flex;
+      gap: 12px;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background-color: #3B82F6;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        opacity: 0.3;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1.3);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="logo">FIONA</div>
+  <div class="subtitle">Loading Panel</div>
+  <div class="loader">
+    <div class="dot"></div>
+  </div>
+</body>
+</html>

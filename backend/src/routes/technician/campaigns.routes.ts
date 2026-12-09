@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import campaignService from '../../services/campaign.service';
 import { authMiddleware } from '../../middleware/auth.middleware';
+import { requireActiveSubscription } from '../../middleware/subscription.middleware';
 import { createCampaignSchema, updateCampaignSchema } from '../../utils/validation.util';
 import { logger } from '../../utils/logger.util';
 import { getNextProxy } from '../../services/proxy.service';
@@ -13,6 +14,7 @@ const router = Router();
 
 // All routes require authentication (both admin and technician)
 router.use(authMiddleware);
+router.use(requireActiveSubscription);
 
 /**
  * GET /api/campaigns

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import deploymentService from '../../services/deployment.service';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { requireTechnician } from '../../middleware/rbac.middleware';
+import { requireActiveSubscription } from '../../middleware/subscription.middleware';
 import { createDeploymentSchema } from '../../utils/validation.util';
 import { logger } from '../../utils/logger.util';
 
@@ -10,6 +11,7 @@ const router = Router();
 // All routes require authentication
 router.use(authMiddleware);
 router.use(requireTechnician);
+router.use(requireActiveSubscription);
 
 /**
  * GET /api/deployments

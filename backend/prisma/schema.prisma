@@ -441,31 +441,113 @@ model TurnstileWidget {
 }
 
 model User {
-  id             String       @id @default(cuid())
-  email          String       @unique
+  id             String            @id @default(cuid())
+  email          String            @unique
   password       String
-  role           String       @default("TECHNICIAN")
-  status         String       @default("PENDING")
+  role           String            @default("TECHNICIAN")
+  status         String            @default("PENDING")
   fullName       String?
   company        String?
   phoneNumber    String?
-  apiKey         String?      @unique
+  apiKey         String?           @unique
   apiKeyLastUsed DateTime?
   lastLoginAt    DateTime?
   lastLoginIp    String?
-  loginCount     Int          @default(0)
+  loginCount     Int               @default(0)
   approvedAt     DateTime?
   approvedBy     String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  machineId         String?
+  pcName            String?
+  lastSeenAt        DateTime?
+  telegramChatId    String?           @unique
+  telegramUsername  String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
   Campaign        Campaign[]
   Deployment      Deployment[]
   Profile         Profile[]
   Session         Session[]
   CampaignProfile CampaignProfile[]
   TelegramBot     TelegramBot[]
+  loginSessions   LoginSession[]
+  subscription    Subscription?
+  payments        Payment[]
+  downloadTokens  DownloadToken[]
 
   @@index([role])
   @@index([status])
   @@index([email])
+  @@index([machineId])
+  @@index([telegramChatId])
 }
+
+model LoginSession {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip          String
+  userAgent   String?
+  deviceType  String    @default("web")
+  machineId   String?
+  pcName      String?
+  loggedInAt  DateTime  @default(now())
+  loggedOutAt DateTime?
+  isActive    Boolean   @default(true)
+
+  @@index([userId])
+  @@index([isActive])
+}
+
+model Subscription {
+  id         String             @id @default(cuid())
+  userId     String             @unique
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     String             @default("PENDING")
+  isLifetime Boolean            @default(false)
+  expiresAt  DateTime?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@index([status])
+}
+
+model Payment {
+  id                 String          @id @default(cuid())
+  userId             String
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount             Float
+  currency           String
+  txHash             String?
+  status             String          @default("PENDING")
+  confirmedAt        DateTime?
+  confirmedBy        String?
+  subscriptionMonths Int             @default(1)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model AdminSettings {
+  id         String   @id @default("singleton")
+  btcWallet  String?
+  usdtWallet String?
+  priceUsdt  Float    @default(50)
+  priceBtc   Float    @default(0.0005)
+  updatedAt  DateTime @updatedAt
+}
+
+model DownloadToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique @default(cuid())
+  used      Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([userId])
+}
+

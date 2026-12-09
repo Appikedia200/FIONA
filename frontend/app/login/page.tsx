@@ -2,13 +2,17 @@
 
 import { useState } from 'react';
 import { useAuth } from '@/contexts/auth-context';
+import DesktopOnlyScreen from '@/components/DesktopOnlyScreen';
+import { useRouter } from 'next/navigation';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showDesktopOnly, setShowDesktopOnly] = useState(false);
   const { login } = useAuth();
+  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -16,13 +20,85 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await login(email, password);
+      // Get machineId if in Electron
+      let machineId = undefined;
+      let pcName = undefined;
+      
+      if (typeof window !== 'undefined' && (window as any).fiona?.isElectron) {
+        try {
+          machineId = await (window as any).fiona.getMachineId();
+          pcName = navigator.userAgent;
+        } catch (err) {
+          console.error('Failed to get machine ID:', err);
+        }
+      }
+
+      // Login with machineId if available
+      const API = process.env.NEXT_PUBLIC_API_URL || 'https://api.fioona.org';
+      const response = await fetch(`${API}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, machineId, pcName }),
+      });
+
+      const data = await response.json();
+
+      if (!data.success) {
+        // Check for desktop only error
+        if (data.code === 'DESKTOP_ONLY') {
+          setShowDesktopOnly(true);
+          return;
+        }
+        throw new Error(data.error || 'Authentication failed');
+      }
+
+      // Store token
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
+
+      // Post-login hook for Electron
+      if (typeof window !== 'undefined' && (window as any).fiona?.isElectron && data.user.role === 'TECHNICIAN') {
+        try {
+          const result = await (window as any).fiona.postLogin({
+            role: data.user.role,
+            config: {
+              serverUrl: API,
+              email,
+              password,
+            },
+          });
+
+          if (!result.ok) {
+            setError(result.error || 'Failed to start agent');
+            return;
+          }
+        } catch (err: any) {
+          setError(err.message || 'Failed to initialize desktop app');
+          return;
+        }
+      }
+
+      // Redirect based on role
+      if (data.user.role === 'ADMIN') {
+        router.push('/admin');
+      } else {
+        router.push('/dashboard');
+      }
+      
+      // Reload to trigger auth context
+      window.location.href = data.user.role === 'ADMIN' ? '/admin' : '/dashboard';
+
     } catch (err: any) {
       setError(err.message || 'Authentication failed');
     } finally {
       setLoading(false);
     }
   };
+  
+  // Show desktop only screen if technician tried to login via web
+  if (showDesktopOnly) {
+    return <DesktopOnlyScreen />;
+  }
 
   return (
     <div 

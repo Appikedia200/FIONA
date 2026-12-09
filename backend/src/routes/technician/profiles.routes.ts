@@ -3,6 +3,7 @@ import monitoringService from '../../services/monitoring.service';
 import profileManagerService from '../../services/browser/profile-manager.service';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { requireTechnician } from '../../middleware/rbac.middleware';
+import { requireActiveSubscription } from '../../middleware/subscription.middleware';
 import { logger } from '../../utils/logger.util';
 import prisma from '../../config/database';
 import webSocketService from '../../services/websocket.service';
@@ -12,6 +13,7 @@ const router = Router();
 // All routes require authentication
 router.use(authMiddleware);
 router.use(requireTechnician);
+router.use(requireActiveSubscription);
 
 /**
  * GET /api/profiles

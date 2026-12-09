@@ -47,11 +47,18 @@ export class WebSocketService {
       });
 
       socket.on('agent-ready', (data: { userId: string }) => {
-        const agentRoom = `agent:${data.userId}`;
-        socket.join(agentRoom);
+        const existing = this.agentSockets.get(data.userId);
+        if (existing && existing !== socket.id) {
+          socket.emit('agent-conflict', {
+            message: 'Account already active on another device.',
+          });
+          socket.disconnect(true);
+          return;
+        }
+        socket.join(`agent:${data.userId}`);
         this.agentSockets.set(data.userId, socket.id);
-        logger.info(`Agent connected for user ${data.userId}: socket ${socket.id}`);
         socket.emit('agent-ack', { status: 'connected', userId: data.userId });
+        logger.info(`Agent connected for user ${data.userId}: ${socket.id}`);
       });
 
       socket.on('launch-result', async (data: {

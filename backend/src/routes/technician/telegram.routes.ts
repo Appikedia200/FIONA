@@ -1,10 +1,12 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../../config/database';
 import { authMiddleware } from '../../middleware/auth.middleware';
+import { requireActiveSubscription } from '../../middleware/subscription.middleware';
 import { logger } from '../../utils/logger.util';
 
 const router = Router();
 router.use(authMiddleware);
+router.use(requireActiveSubscription);
 
 /** GET /api/technician/telegram/bots - Get technician's own bots */
 router.get('/bots', async (req: Request, res: Response) => {
@@ -131,7 +133,7 @@ router.post('/test', async (req: Request, res: Response) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: bot.chatId,
-            text: '✅ FIOONA notification test — bot is working!',
+            text: '\u2705 FIOONA notification test \u2014 bot is working!',
           }),
         });
         const d = await r.json() as any;

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../../config/database';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { requireTechnician } from '../../middleware/rbac.middleware';
+import { requireActiveSubscription } from '../../middleware/subscription.middleware';
 import { logger } from '../../utils/logger.util';
 
 const router = Router();
@@ -9,6 +10,7 @@ const router = Router();
 // All routes require authentication
 router.use(authMiddleware);
 router.use(requireTechnician);
+router.use(requireActiveSubscription);
 
 /**
  * GET /api/technician/stats

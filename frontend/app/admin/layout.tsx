@@ -20,8 +20,11 @@ import {
   UserCheck,
   Cloud,
   Send,
+  DollarSign,
+  Monitor,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import AgentStatusBadge from '@/components/AgentStatusBadge';
 
 export default function AdminLayout({
   children,
@@ -135,6 +138,13 @@ export default function AdminLayout({
       { name: 'Threat Monitor', href: '/admin/security/threats', icon: Eye },
       { name: 'Audit Logs', href: '/admin/security/logs', icon: ScrollText },
     ],
+    billing: [
+      { name: 'Overview', href: '/admin/billing', icon: DollarSign },
+      { name: 'Pending Payments', href: '/admin/billing/pending', icon: Activity },
+      { name: 'Settings', href: '/admin/billing/settings', icon: Settings },
+      { name: 'Login History', href: '/admin/billing/logins', icon: Activity },
+      { name: 'Devices', href: '/admin/billing/devices', icon: Monitor },
+    ],
     system: [
       { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
       { name: 'Settings', href: '/admin/settings', icon: Settings },
@@ -155,6 +165,7 @@ export default function AdminLayout({
       ...navigation.main,
       ...navigation.infrastructure,
       ...navigation.security,
+      ...navigation.billing,
       ...navigation.system,
     ];
     const route = allItems.find((n) => isActive(n.href));
@@ -209,6 +220,9 @@ export default function AdminLayout({
 
         {/* Right side */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+          {/* Agent Status */}
+          <AgentStatusBadge />
+          
           {/* Live counter */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div
@@ -274,6 +288,7 @@ export default function AdminLayout({
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* SIDEBAR */}
         <aside
+          className="admin-sidebar"
           style={{
             width: '220px',
             backgroundColor: '#0F1219',
@@ -283,6 +298,8 @@ export default function AdminLayout({
             justifyContent: 'space-between',
             flexShrink: 0,
             overflowY: 'auto',
+            scrollbarWidth: 'thin',
+            scrollbarColor: '#1E2433 transparent',
           }}
         >
           {/* Navigation sections */}
@@ -472,7 +489,68 @@ export default function AdminLayout({
               })}
             </div>
 
-            {/* Section 4 - System */}
+            {/* Section 4 - Billing */}
+            <div style={{ marginBottom: '24px' }}>
+              <div
+                style={{
+                  fontFamily: 'Inter, sans-serif',
+                  fontSize: '10px',
+                  fontWeight: 400,
+                  color: '#334155',
+                  paddingLeft: '16px',
+                  paddingRight: '16px',
+                  marginTop: '24px',
+                  marginBottom: '8px',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                Billing
+              </div>
+              {navigation.billing.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      height: '36px',
+                      paddingLeft: active ? '14px' : '16px',
+                      paddingRight: '16px',
+                      gap: '12px',
+                      color: active ? '#E2E8F0' : '#4A5568',
+                      backgroundColor: active ? '#161B22' : 'transparent',
+                      borderLeft: active ? '2px solid #4F7FFF' : 'none',
+                      textDecoration: 'none',
+                      transition: 'all 0.15s',
+                      fontFamily: 'Inter, sans-serif',
+                      fontSize: '13.5px',
+                      fontWeight: 400,
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!active) {
+                        e.currentTarget.style.color = '#94A3B8';
+                        e.currentTarget.style.backgroundColor = '#161B22';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!active) {
+                        e.currentTarget.style.color = '#4A5568';
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                      }
+                    }}
+                  >
+                    <Icon size={16} strokeWidth={1.5} style={{ color: active ? '#4F7FFF' : 'inherit' }} />
+                    {item.name}
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Section 5 - System */}
             <div>
               <div
                 style={{
@@ -615,6 +693,23 @@ export default function AdminLayout({
           50% {
             opacity: 0.3;
           }
+        }
+        
+        .admin-sidebar::-webkit-scrollbar {
+          width: 4px;
+        }
+        
+        .admin-sidebar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        
+        .admin-sidebar::-webkit-scrollbar-thumb {
+          background: #1E2433;
+          border-radius: 4px;
+        }
+        
+        .admin-sidebar::-webkit-scrollbar-thumb:hover {
+          background: #2D3748;
         }
       `}</style>
     </div>

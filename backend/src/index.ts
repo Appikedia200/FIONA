@@ -9,6 +9,7 @@ import prisma from './config/database';
 import { logger } from './utils/logger.util';
 import websocketService from './services/websocket.service';
 import cleanupWorker from './workers/cleanup.worker';
+import fionaBotService from './services/fioona-bot.service';
 import { accessLoggerMiddleware, botProtectionMiddleware } from './middleware/access-logger';
 
 // Import routes
@@ -29,6 +30,7 @@ import adminProxiesRoutes from './routes/admin/proxies.routes';
 import adminWorkersRoutes from './routes/admin/workers.routes';
 import adminSettingsRoutes from './routes/admin/settings.routes';
 import adminTelegramRoutes from './routes/admin/telegram.routes';
+import adminBillingRoutes from './routes/admin/billing.routes';
 import adminCloudflareSettingsRoutes from './routes/admin/settings/cloudflare.routes';
 import adminCloudflareAccountsRoutes from './routes/admin/settings/cloudflare-accounts.routes';
 import adminSecurityIPShieldRoutes from './routes/admin/security/ipshield.routes';
@@ -47,12 +49,14 @@ import technicianSettingsRoutes from './routes/technician/settings.routes';
 import technicianTelegramRoutes from './routes/technician/telegram.routes';
 import technicianStatsRoutes from './routes/technician/stats.routes';
 import technicianDomainsRoutes from './routes/technician/domains.routes';
+import technicianBillingRoutes from './routes/technician/billing.routes';
 
 // Public routes
 import publicCaptureRoutes from './routes/public/capture.routes';
 import publicSessionRoutes from './routes/public/session.routes';
 import publicPreviewRoutes from './routes/public/preview.routes';
 import publicDomainConfigRoutes from './routes/public/domain-config.routes';
+import publicDownloadRoutes from './routes/public/download.routes';
 
 dotenv.config();
 
@@ -73,11 +77,22 @@ const corsOrigins = process.env.CORS_ORIGINS
       'http://localhost:3000',
       'http://localhost:3001',
       'https://fioona.org',
+      'https://panel.fioona.org',
       process.env.WEB_PANEL_URL || '',
     ];
 
 app.use(cors({
-  origin: corsOrigins.filter(Boolean),
+  origin: (origin, callback) => {
+    // Allow requests with no origin (Electron file:// protocol)
+    if (!origin) return callback(null, true);
+    
+    const allowed = corsOrigins.filter(Boolean);
+    if (allowed.includes(origin)) {
+      return callback(null, true);
+    }
+    
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
 }));
 
@@ -164,6 +179,7 @@ app.use('/api/admin/proxies', adminProxiesRoutes);
 app.use('/api/admin/workers', adminWorkersRoutes);
 app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/telegram', adminTelegramRoutes);
+app.use('/api/admin/billing', adminBillingRoutes);
 app.use('/api/admin/settings/cloudflare', adminCloudflareSettingsRoutes);
 app.use('/api/admin/settings/cloudflare', adminCloudflareAccountsRoutes);
 app.use('/api/admin/security/ip-shield', adminSecurityIPShieldRoutes);
@@ -182,6 +198,7 @@ app.use('/api/domains', technicianDomainsRoutes);
 app.use('/api/settings', technicianSettingsRoutes);
 app.use('/api/technician/stats', technicianStatsRoutes);
 app.use('/api/technician/telegram', technicianTelegramRoutes);
+app.use('/api/technician/billing', technicianBillingRoutes);
 
 // Public routes
 app.use('/api/capture', publicCaptureRoutes);
@@ -189,6 +206,7 @@ app.use('/api/google/session', publicSessionRoutes);
 app.use('/api/preview', publicPreviewRoutes);
 app.use('/api/domain', publicDomainConfigRoutes);
 app.use('/api/turnstile', publicDomainConfigRoutes);
+app.use('/download', publicDownloadRoutes);
 
 // Serve login-pages assets — CSS, JS, images all resolve from here
 app.use(
@@ -309,6 +327,9 @@ httpServer.listen(PORT, () => {
   logger.info(`🔐 Auth endpoints: http://localhost:${PORT}/api/auth/*`);
   logger.info(`🔌 WebSocket: ws://localhost:${PORT}`);
   logger.info(`🧹 Cleanup worker: Active`);
+  
+  // Initialize Telegram bot
+  fionaBotService.initialize();
 });
 
 // ============================================
@@ -318,6 +339,7 @@ httpServer.listen(PORT, () => {
 process.on('SIGTERM', async () => {
   logger.info('SIGTERM received, closing server gracefully...');
   cleanupWorker.stop();
+  fionaBotService.stop();
   await prisma.$disconnect();
   httpServer.close(() => {
     logger.info('Server closed');

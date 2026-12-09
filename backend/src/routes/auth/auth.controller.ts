@@ -48,8 +48,14 @@ export class AuthController {
       // Get IP address
       const ipAddress = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
 
-      // Login user
-      const result = await authService.login(validatedData, ipAddress);
+      // Extract machineId and pcName from request body (sent by Electron)
+      const { machineId, pcName } = req.body;
+
+      // Login user (pass machineId + pcName)
+      const result = await authService.login(
+        { ...validatedData, machineId, pcName },
+        ipAddress
+      );
 
       res.status(200).json(result);
     } catch (error: any) {
@@ -60,6 +66,26 @@ export class AuthController {
           success: false,
           error: 'Validation error',
           details: error.errors,
+        });
+        return;
+      }
+
+      // Handle DESKTOP_ONLY error code
+      if (error.code === 'DESKTOP_ONLY') {
+        res.status(403).json({
+          success: false,
+          error: error.message,
+          code: 'DESKTOP_ONLY',
+        });
+        return;
+      }
+
+      // Handle WRONG_DEVICE error code
+      if (error.code === 'WRONG_DEVICE') {
+        res.status(403).json({
+          success: false,
+          error: error.message,
+          code: 'WRONG_DEVICE',
         });
         return;
       }

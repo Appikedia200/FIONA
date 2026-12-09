@@ -132,11 +132,29 @@ export class UserService {
         },
       });
 
+      // Create a PENDING subscription (admin must grant actual subscription)
+      // This prevents immediate 402 errors but requires admin action
+      const existingSubscription = await prisma.subscription.findUnique({
+        where: { userId },
+      });
+
+      if (!existingSubscription) {
+        await prisma.subscription.create({
+          data: {
+            userId,
+            status: 'PENDING',
+            isLifetime: false,
+            expiresAt: null,
+          },
+        });
+        logger.info(`PENDING subscription created for approved user: ${user.email}`);
+      }
+
       logger.success(`User approved: ${user.email} by ${approvedBy}`);
 
       return {
         success: true,
-        message: 'User approved successfully',
+        message: 'User approved successfully. Remember to grant subscription.',
       };
     } catch (error: any) {
       logger.error('Approve user error:', error.message);

@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import useSWR, { mutate } from 'swr';
 import apiClient from '@/lib/api-client';
-import { UserPlus, Users, CheckCircle, Clock, Activity, Shield, Ban, PlayCircle, ArrowLeft } from 'lucide-react';
+import { UserPlus, Users, CheckCircle, Clock, Activity, Shield, Ban, PlayCircle, ArrowLeft, CreditCard, Infinity, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 
@@ -18,6 +19,11 @@ interface Technician {
   lastActive?: string;
   sessionsCount?: number;
   capturesCount?: number;
+  subscription?: {
+    status: string;
+    isLifetime: boolean;
+    expiresAt: string | null;
+  } | null;
 }
 
 interface TechniciansResponse {
@@ -31,13 +37,23 @@ const fetcher = async (url: string) => {
   return response.data;
 };
 
+const getDaysLeft = (expiresAt: string | null, isLifetime: boolean): string => {
+  if (isLifetime) return 'Lifetime';
+  if (!expiresAt) return 'N/A';
+  const days = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return days > 0 ? `${days} days` : 'Expired';
+};
+
 export default function TechniciansPage() {
+  const router = useRouter();
   const [filter, setFilter] = useState<'all' | 'active' | 'pending' | 'suspended'>('all');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
+    password: '',
     fullName: '',
-    password: ''
+    company: '',
+    phoneNumber: '',
   });
 
   const swrKey = filter !== 'all' 
@@ -102,22 +118,23 @@ export default function TechniciansPage() {
 
   const handleAddTechnician = async () => {
     try {
-      if (!formData.email || !formData.fullName || !formData.password) {
-        toast.error('Please fill in all required fields');
+      if (!formData.email || !formData.password) {
+        toast.error('Email and password are required');
         return;
       }
 
-      const response = await apiClient.post('/api/auth/register', {
-        email: formData.email,
-        fullName: formData.fullName,
-        password: formData.password,
-        role: 'TECHNICIAN'
-      });
+      const response = await apiClient.post('/api/admin/technicians', formData);
 
-      if (response.status === 200 || response.status === 201) {
-        toast.success('Technician created successfully');
+      if (response.data.success) {
+        toast.success('Technician created successfully. Grant subscription from Billing page.');
         setShowAddDialog(false);
-        setFormData({ email: '', fullName: '', password: '' });
+        setFormData({
+          email: '',
+          password: '',
+          fullName: '',
+          company: '',
+          phoneNumber: '',
+        });
         mutate(swrKey);
       }
     } catch (error: any) {
@@ -195,7 +212,7 @@ export default function TechniciansPage() {
       </div>
 
       {/* Technicians Table */}
-      <div className="rounded-xl border border-white/10 bg-[#151823] overflow-hidden">
+      <div className="rounded-xl border border-white/10 bg-[#151823] overflow-x-auto">
         {isLoading ? (
           <div className="p-12 flex items-center justify-center">
             <div className="h-8 w-8 border-2 border-[#4F7FFF] border-t-transparent rounded-full animate-spin"></div>
@@ -224,6 +241,7 @@ export default function TechniciansPage() {
                 <th className="text-left px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Status</th>
                 <th className="text-center px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Sessions</th>
                 <th className="text-center px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Captures</th>
+                <th className="text-left px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Subscription</th>
                 <th className="text-left px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Last Active</th>
                 <th className="text-left px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Joined</th>
                 <th className="text-right px-6 py-3 text-xs font-medium text-white/50 uppercase tracking-wider">Actions</th>
@@ -275,6 +293,29 @@ export default function TechniciansPage() {
                     <span className="text-sm font-medium text-white">{tech.capturesCount || 0}</span>
                   </td>
                   <td className="px-6 py-4">
+                    {tech.subscription?.isLifetime ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-400 text-xs font-medium">
+                        <Infinity className="w-3 h-3" />
+                        Lifetime
+                      </span>
+                    ) : tech.subscription?.status === 'ACTIVE' ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#10B981]/10 text-[#10B981] text-xs font-medium">
+                        <CheckCircle className="w-3 h-3" />
+                        Active · {getDaysLeft(tech.subscription.expiresAt, false)}
+                      </span>
+                    ) : tech.subscription?.status === 'EXPIRED' ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EF4444]/10 text-[#EF4444] text-xs font-medium">
+                        <Ban className="w-3 h-3" />
+                        Expired
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F59E0B]/10 text-[#F59E0B] text-xs font-medium">
+                        <Clock className="w-3 h-3" />
+                        Pending
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
                       <Activity className="h-3.5 w-3.5 text-white/40" />
                       <span className="text-sm text-white/60">
@@ -289,6 +330,13 @@ export default function TechniciansPage() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => router.push(`/admin/billing?user=${tech.id}`)}
+                        className="p-2 hover:bg-blue-500/20 rounded-lg transition-colors"
+                        title="View Billing"
+                      >
+                        <CreditCard className="h-4 w-4 text-blue-500" />
+                      </button>
                       {(tech.status === 'PENDING' || tech.status === 'pending') && (
                         <button
                           onClick={() => handleApprove(tech.id)}
@@ -307,6 +355,22 @@ export default function TechniciansPage() {
                           <Ban className="h-4 w-4 text-[#EF4444]" />
                         </button>
                       )}
+                      {(tech.status === 'SUSPENDED' || tech.status === 'suspended') && (
+                        <button
+                          onClick={() => handleReactivate(tech.id)}
+                          className="p-2 hover:bg-[#10B981]/20 rounded-lg transition-colors"
+                          title="Reactivate"
+                        >
+                          <PlayCircle className="h-4 w-4 text-[#10B981]" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleDelete(tech.id)}
+                        className="p-2 hover:bg-[#EF4444]/20 rounded-lg transition-colors"
+                        title="Delete"
+                      >
+                        <Trash2 className="h-4 w-4 text-[#EF4444]" />
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -324,24 +388,12 @@ export default function TechniciansPage() {
             
             <div className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm text-white/70">Full Name *</label>
-                <input
-                  type="text"
-                  value={formData.fullName}
-                  onChange={(e) => setFormData({...formData, fullName: e.target.value})}
-                  placeholder="John Doe"
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#4F7FFF] focus:outline-none focus:ring-1 focus:ring-[#4F7FFF]"
-                />
-              </div>
-
-              <div>
                 <label className="mb-1.5 block text-sm text-white/70">Email *</label>
                 <input
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
                   placeholder="john@example.com"
-                  autoComplete="off"
                   className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#4F7FFF] focus:outline-none focus:ring-1 focus:ring-[#4F7FFF]"
                 />
               </div>
@@ -353,10 +405,48 @@ export default function TechniciansPage() {
                   value={formData.password}
                   onChange={(e) => setFormData({...formData, password: e.target.value})}
                   placeholder="••••••••"
-                  autoComplete="new-password"
                   className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#4F7FFF] focus:outline-none focus:ring-1 focus:ring-[#4F7FFF]"
                 />
-                <p className="mt-1 text-xs text-white/40">Minimum 8 characters</p>
+                <p className="mt-1 text-xs text-white/40">Minimum 8 characters. Share this with the technician securely.</p>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm text-white/70">Full Name</label>
+                <input
+                  type="text"
+                  value={formData.fullName}
+                  onChange={(e) => setFormData({...formData, fullName: e.target.value})}
+                  placeholder="John Doe"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#4F7FFF] focus:outline-none focus:ring-1 focus:ring-[#4F7FFF]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm text-white/70">Company</label>
+                <input
+                  type="text"
+                  value={formData.company}
+                  onChange={(e) => setFormData({...formData, company: e.target.value})}
+                  placeholder="Acme Corp"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#4F7FFF] focus:outline-none focus:ring-1 focus:ring-[#4F7FFF]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm text-white/70">Phone Number</label>
+                <input
+                  type="tel"
+                  value={formData.phoneNumber}
+                  onChange={(e) => setFormData({...formData, phoneNumber: e.target.value})}
+                  placeholder="+1 (555) 000-0000"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#4F7FFF] focus:outline-none focus:ring-1 focus:ring-[#4F7FFF]"
+                />
+              </div>
+
+              <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3">
+                <p className="text-xs text-yellow-400">
+                  💡 Subscription must be granted separately from the Billing page after creation.
+                </p>
               </div>
             </div>
 
@@ -364,7 +454,13 @@ export default function TechniciansPage() {
               <button
                 onClick={() => {
                   setShowAddDialog(false);
-                  setFormData({ email: '', fullName: '', password: '' });
+                  setFormData({
+                    email: '',
+                    password: '',
+                    fullName: '',
+                    company: '',
+                    phoneNumber: '',
+                  });
                 }}
                 className="flex-1 rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-white/70 hover:bg-white/5 transition-colors"
               >

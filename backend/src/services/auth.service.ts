@@ -60,7 +60,7 @@ export class AuthService {
   /**
    * Login user
    */
-  async login(data: LoginInput, ipAddress?: string) {
+  async login(data: LoginInput & { machineId?: string; pcName?: string }, ipAddress?: string) {
     try {
       // Find user by email
       const user = await prisma.user.findUnique({
@@ -91,6 +91,32 @@ export class AuthService {
         throw new Error('Account not active');
       }
 
+      // A) BLOCK WEB LOGIN FOR TECHNICIANS
+      const isElectron = !!(data.machineId);
+      if (user.role === 'TECHNICIAN' && !isElectron) {
+        const error: any = new Error('Technician accounts must use the FIONA desktop app.');
+        error.code = 'DESKTOP_ONLY';
+        throw error;
+      }
+
+      // B) MACHINE ID LOCK (only when machineId is sent)
+      const { machineId, pcName } = data;
+      if (machineId && user.role === 'TECHNICIAN') {
+        if (user.machineId && user.machineId !== machineId) {
+          const error: any = new Error('This account is registered to another device. Contact your administrator.');
+          error.code = 'WRONG_DEVICE';
+          throw error;
+        }
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            machineId: user.machineId ?? machineId,
+            pcName: user.pcName ?? (pcName || null),
+            lastSeenAt: new Date(),
+          },
+        });
+      }
+
       // Update last login
       await prisma.user.update({
         where: { id: user.id },
@@ -98,6 +124,23 @@ export class AuthService {
           lastLoginAt: new Date(),
           lastLoginIp: ipAddress,
           loginCount: { increment: 1 },
+        },
+      });
+
+      // C) LOG LOGIN SESSION
+      const ip = ipAddress || 'unknown';
+      await prisma.loginSession.updateMany({
+        where: { userId: user.id, isActive: true },
+        data: { isActive: false, loggedOutAt: new Date() },
+      });
+      await prisma.loginSession.create({
+        data: {
+          userId: user.id,
+          ip,
+          userAgent: null, // Will be set from req.headers in controller if needed
+          deviceType: isElectron ? 'electron' : 'web',
+          machineId: data.machineId || null,
+          pcName: data.pcName || null,
         },
       });
 

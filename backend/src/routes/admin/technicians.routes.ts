@@ -47,10 +47,16 @@ router.get('/', async (req: Request, res: Response) => {
           },
         });
 
+        // Fetch subscription data
+        const subscription = await prisma.subscription.findUnique({
+          where: { userId: user.id },
+        });
+
         return {
           ...user,
           sessionsCount,
           lastActive: user.updatedAt,
+          subscription: subscription || null,
         };
       })
     );
@@ -84,6 +90,87 @@ router.get('/pending', async (req: Request, res: Response) => {
     res.status(400).json({
       success: false,
       error: error.message || 'Failed to get pending users count',
+    });
+  }
+});
+
+/**
+ * POST /api/admin/technicians
+ * Create new technician (admin creates directly)
+ * Note: Subscription must be granted separately from billing page
+ */
+router.post('/', async (req: Request, res: Response) => {
+  try {
+    const { email, password, fullName, company, phoneNumber } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email and password are required',
+      });
+    }
+
+    const prisma = (await import('../../config/database')).default;
+    const bcrypt = (await import('bcryptjs')).default;
+
+    // Check if email already exists
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email already registered',
+      });
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Create user with ACTIVE status (admin-created = auto-approved)
+    const user = await prisma.user.create({
+      data: {
+        email,
+        password: hashedPassword,
+        role: 'TECHNICIAN',
+        status: 'ACTIVE',
+        fullName: fullName || null,
+        company: company || null,
+        phoneNumber: phoneNumber || null,
+        approvedAt: new Date(),
+        approvedBy: (req as any).user?.email || 'admin',
+      },
+    });
+
+    // Create PENDING subscription (admin must grant actual access)
+    await prisma.subscription.create({
+      data: {
+        userId: user.id,
+        status: 'PENDING',
+        isLifetime: false,
+        expiresAt: null,
+      },
+    });
+
+    logger.success(`Admin created new technician: ${user.email} (subscription PENDING)`);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Technician created successfully. Grant subscription from Billing page.',
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        fullName: user.fullName,
+      },
+    });
+  } catch (error: any) {
+    logger.error('Create technician error:', error.message);
+    return res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to create technician',
     });
   }
 });

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Send, Trash2, PlusCircle, CheckCircle, XCircle, ArrowLeft } from 'lucide-react';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Bot { id: string; name: string; chatId: string; tokenMasked: string; active: boolean; createdAt: string; }
 
@@ -15,6 +16,7 @@ export default function TechnicianTelegramSettingsPage() {
   const [testResult, setTestResult] = useState<{ passed: string[]; failed: string[] } | null>(null);
   const [form, setForm] = useState({ name: '', token: '', chatId: '' });
   const [formError, setFormError] = useState('');
+  const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; botId: string | null; botName: string }>({ isOpen: false, botId: null, botName: '' });
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'https://api.fioona.org';
   const authHeaders = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token') || ''}` });
@@ -43,9 +45,10 @@ export default function TechnicianTelegramSettingsPage() {
     finally { setAdding(false); }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Remove this bot?')) return;
-    await fetch(`${API}/api/technician/telegram/bots/${id}`, { method: 'DELETE', headers: authHeaders() });
+  const handleDelete = async () => {
+    if (!deleteModal.botId) return;
+    await fetch(`${API}/api/technician/telegram/bots/${deleteModal.botId}`, { method: 'DELETE', headers: authHeaders() });
+    setDeleteModal({ isOpen: false, botId: null, botName: '' });
     fetchBots();
   };
 
@@ -143,13 +146,23 @@ export default function TechnicianTelegramSettingsPage() {
               <button onClick={() => handleToggle(bot.id, bot.active)} style={{ backgroundColor: bot.active ? '#0D2E1A' : '#1A1E2E', color: bot.active ? '#22D3A5' : '#4A5568', border: 'none', borderRadius: '4px', padding: '4px 10px', fontFamily: '"Geist Mono", monospace', fontSize: '10px', cursor: 'pointer' }}>
                 {bot.active ? 'ON' : 'OFF'}
               </button>
-              <button onClick={() => handleDelete(bot.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4A5568', display: 'flex' }}>
+              <button onClick={() => setDeleteModal({ isOpen: true, botId: bot.id, botName: bot.name })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4A5568', display: 'flex' }}>
                 <Trash2 size={14} />
               </button>
             </div>
           </div>
         ))}
       </div>
+
+      <ConfirmModal
+        isOpen={deleteModal.isOpen}
+        onClose={() => setDeleteModal({ isOpen: false, botId: null, botName: '' })}
+        onConfirm={handleDelete}
+        title="Remove Telegram Bot"
+        message={`Are you sure you want to remove "${deleteModal.botName}"? This action cannot be undone.`}
+        confirmText="Remove"
+        variant="danger"
+      />
     </div>
   );
 }

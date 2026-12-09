@@ -374,6 +374,11 @@ async function main() {
     console.log('[FIONA] ✓ Agent ready. Waiting for launch commands...');
   });
 
+  socket.on('agent-conflict', ({ message }) => {
+    console.error('[FIONA] CONFLICT:', message);
+    setTimeout(() => process.exit(2), 500);
+  });
+
   socket.on('launch-profile', async ({ profileId, email, userId: uid, browserState }) => {
     if (activeBrowsers.has(profileId)) {
       console.log(`[FIONA] Already running: ${email}`);

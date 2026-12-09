@@ -40,10 +40,33 @@ export default function ProfilesPage() {
   const [launchPending, setLaunchPending] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState<{ type: 'single' | 'bulk'; id?: string; count?: number } | null>(null);
+  const [subscriptionExpired, setSubscriptionExpired] = useState(false);
 
   useEffect(() => {
     loadProfiles();
   }, [domainTab]);
+  
+  useEffect(() => {
+    // Check subscription status
+    const checkSubscription = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://api.fioona.org'}/api/technician/billing/status`, {
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+          },
+        });
+        
+        if (response.status === 402) {
+          setSubscriptionExpired(true);
+        }
+      } catch (err) {
+        console.error('Subscription check error:', err);
+      }
+    };
+    
+    checkSubscription();
+  }, []);
 
   useEffect(() => {
     const handleLaunchResult = (data: {
@@ -253,7 +276,77 @@ export default function ProfilesPage() {
   }).length;
 
   return (
-    <div className="mx-auto max-w-7xl p-8" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div className="mx-auto max-w-7xl p-8" style={{ display: 'flex', flexDirection: 'column', gap: '24px', position: 'relative' }}>
+      {/* Workers Paused Overlay */}
+      {subscriptionExpired && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(12, 14, 20, 0.85)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '12px',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#12151E',
+              border: '1px solid #EF4444',
+              borderRadius: '12px',
+              padding: '32px',
+              maxWidth: '400px',
+              textAlign: 'center',
+            }}
+          >
+            <h3
+              style={{
+                fontSize: '20px',
+                fontWeight: 600,
+                color: '#EF4444',
+                marginBottom: '12px',
+                fontFamily: 'Inter, sans-serif',
+              }}
+            >
+              Services Paused
+            </h3>
+            <p
+              style={{
+                fontSize: '14px',
+                color: '#94A3B8',
+                marginBottom: '24px',
+                lineHeight: '1.6',
+                fontFamily: 'Inter, sans-serif',
+              }}
+            >
+              Renew your subscription to resume worker operations.
+            </p>
+            <Link
+              href="/settings/billing"
+              style={{
+                display: 'inline-block',
+                backgroundColor: '#EF4444',
+                color: '#FFFFFF',
+                padding: '10px 24px',
+                borderRadius: '8px',
+                fontSize: '14px',
+                fontWeight: 500,
+                textDecoration: 'none',
+                fontFamily: 'Inter, sans-serif',
+              }}
+            >
+              Go to Billing
+            </Link>
+          </div>
+        </div>
+      )}
+      
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>

@@ -41,7 +41,8 @@ router.post('/bots', async (req: Request, res: Response) => {
     if (!checkData.ok)
       return res.status(400).json({ success: false, error: `Invalid token: ${checkData.description}` });
 
-    const bot = await prisma.telegramBot.create({ data: { name, token, chatId, active: true, userId: null } });
+    const adminUserId = (req as any).user?.userId ?? null;
+    const bot = await prisma.telegramBot.create({ data: { name, token, chatId, active: true, userId: adminUserId } });
     res.json({
       success: true,
       bot: { id: bot.id, name: bot.name, chatId: bot.chatId, active: bot.active, createdAt: bot.createdAt, tokenMasked: bot.token.slice(0, 8) + '…' },
@@ -91,7 +92,7 @@ router.post('/test', async (_req: Request, res: Response) => {
         const r = await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: bot.chatId, text: '✅ FIOONA notification test — bot is working!' }),
+          body: JSON.stringify({ chat_id: bot.chatId, text: '\u2705 FIOONA notification test \u2014 bot is working!' }),
         });
         const d = await r.json() as any;
         if (!d.ok) throw new Error(d.description || 'Error');

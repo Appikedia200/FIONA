@@ -1,0 +1,56 @@
+{
+  "name": "fiona-agent",
+  "version": "1.0.0",
+  "description": "FIONA Panel + Agent",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "electron-store": "^8.1.0",
+    "patchright": "^1.64.3",
+    "socket.io-client": "^4.7.5",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.fiona.agent",
+    "productName": "FIONA Agent",
+    "asar": false,
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "loading.html",
+      "panel/**",
+      "assets/**",
+      "node_modules/**",
+      "!node_modules/electron/**",
+      "!node_modules/electron-builder/**"
+    ],
+    "extraFiles": [
+      {
+        "from": "../agent-test/agent.js",
+        "to": "resources/app/agent.js"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    }
+  }
+}
