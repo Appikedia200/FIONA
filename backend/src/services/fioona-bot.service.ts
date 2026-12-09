@@ -2,13 +2,18 @@ import prisma from '../config/database';
 import { logger } from '../utils/logger.util';
 import axios from 'axios';
 import bcrypt from 'bcryptjs';
+import * as TelegramBotModule from 'node-telegram-bot-api';
+
+// Handle both ESM default and CJS exports (tsx/esbuild interop)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const TelegramBot: any = (TelegramBotModule as any).default ?? TelegramBotModule;
 
 class FionaBotService {
   private bot: any = null;
   private userCurrency: Map<string, string> = new Map(); // chatId -> last selected currency
   private verificationInterval: NodeJS.Timeout | null = null;
 
-  async initialize() {
+  initialize() {
     const token = process.env.FIOONA_BOT_TOKEN;
     
     if (!token) {
@@ -17,16 +22,14 @@ class FionaBotService {
     }
 
     try {
-      // Dynamic import for CommonJS module compatibility
-      const TelegramBot = (await import('node-telegram-bot-api')).default;
       this.bot = new TelegramBot(token, { polling: true });
       logger.success('Fioona Bot initialized');
-
+      
       this.setupHandlers();
       this.startVerificationJob();
-    } catch (error: any) {
-      logger.error('Failed to initialize Telegram bot:', error.message);
-      logger.warn('Telegram bot disabled due to initialization error');
+    } catch (err: any) {
+      logger.error('Failed to initialize Telegram bot:', err.message);
+      return;
     }
   }
 
