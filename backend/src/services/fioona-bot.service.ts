@@ -1,11 +1,10 @@
-import * as TelegramBotNamespace from 'node-telegram-bot-api';
 import prisma from '../config/database';
 import { logger } from '../utils/logger.util';
 import axios from 'axios';
 import bcrypt from 'bcryptjs';
 
-// Handle both CommonJS and ES module imports
-const TelegramBot = (TelegramBotNamespace as any).default || TelegramBotNamespace;
+// Use require for CommonJS module
+const TelegramBot = require('node-telegram-bot-api');
 
 class FionaBotService {
   private bot: any = null;
