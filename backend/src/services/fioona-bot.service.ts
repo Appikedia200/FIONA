@@ -1,11 +1,14 @@
-import TelegramBot = require('node-telegram-bot-api');
+import * as TelegramBotNamespace from 'node-telegram-bot-api';
 import prisma from '../config/database';
 import { logger } from '../utils/logger.util';
 import axios from 'axios';
 import bcrypt from 'bcryptjs';
 
+// Handle both CommonJS and ES module imports
+const TelegramBot = (TelegramBotNamespace as any).default || TelegramBotNamespace;
+
 class FionaBotService {
-  private bot: TelegramBot | null = null;
+  private bot: any = null;
   private userCurrency: Map<string, string> = new Map(); // chatId -> last selected currency
   private verificationInterval: NodeJS.Timeout | null = null;
 
