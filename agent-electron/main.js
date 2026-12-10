@@ -29,25 +29,14 @@ const PATHS = {
     ? path.join(RESOURCES_PATH, 'agent.js')
     : path.join(__dirname, '../agent-test/agent.js'),
   panel: IS_PACKAGED
-    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'panel', 'index.html')
-    : path.join(__dirname, 'panel/index.html'),
+    ? path.join(RESOURCES_PATH, 'panel', 'index.html')
+    : path.join(__dirname, 'panel', 'index.html'),
   panelDir: IS_PACKAGED
-    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'panel')
+    ? path.join(RESOURCES_PATH, 'panel')
     : path.join(__dirname, 'panel'),
   patchright: IS_PACKAGED
-    ? path.join(
-        process.resourcesPath,
-        'app.asar.unpacked',
-        'node_modules',
-        '.bin',
-        process.platform === 'win32' ? 'patchright.cmd' : 'patchright'
-      )
-    : path.join(
-        __dirname,
-        'node_modules',
-        '.bin',
-        process.platform === 'win32' ? 'patchright.cmd' : 'patchright'
-      ),
+    ? path.join(RESOURCES_PATH, 'node_modules', '.bin', process.platform === 'win32' ? 'patchright.cmd' : 'patchright')
+    : path.join(__dirname, 'node_modules', '.bin', process.platform === 'win32' ? 'patchright.cmd' : 'patchright'),
   loading: path.join(__dirname, 'loading.html'),
 };
 
