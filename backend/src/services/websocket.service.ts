@@ -58,6 +58,8 @@ export class WebSocketService {
         socket.join(`agent:${data.userId}`);
         this.agentSockets.set(data.userId, socket.id);
         socket.emit('agent-ack', { status: 'connected', userId: data.userId });
+        // Notify the user's browser session that the agent connected
+        this.io?.to(`user:${data.userId}`).emit('agent-connection-change', { connected: true, userId: data.userId });
         logger.info(`Agent connected for user ${data.userId}: ${socket.id}`);
       });
 
@@ -106,6 +108,7 @@ export class WebSocketService {
         for (const [userId, socketId] of this.agentSockets.entries()) {
           if (socketId === socket.id) {
             this.agentSockets.delete(userId);
+            this.io?.to(`user:${userId}`).emit('agent-connection-change', { connected: false, userId });
             logger.info(`Agent disconnected for user ${userId}`);
             break;
           }
@@ -236,6 +239,10 @@ export class WebSocketService {
 
   hasAgentConnected(userId: string): boolean {
     return this.agentSockets.has(userId);
+  }
+
+  getConnectedAgentUsers(): string[] {
+    return Array.from(this.agentSockets.keys());
   }
 
   /**

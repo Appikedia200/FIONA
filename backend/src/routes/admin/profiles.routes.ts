@@ -124,6 +124,19 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/admin/profiles/agent-status
+ * Check if the admin's agent is connected to the backend WebSocket
+ */
+router.get('/agent-status', async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: 'Not authenticated' });
+    return;
+  }
+  const connected = webSocketService.hasAgentConnected(req.user.id);
+  res.status(200).json({ success: true, connected });
+});
+
+/**
  * GET /api/admin/profiles/:id
  * Get profile by ID (admin)
  */
@@ -176,6 +189,7 @@ router.post('/:id/launch', async (req: Request, res: Response) => {
       res.status(400).json({
         success: false,
         requiresAgent: true,
+        agentConnecting: false,
         error: 'FIONA agent is not running on your PC. Download and start the agent first.',
       });
       return;

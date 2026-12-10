@@ -1,6 +1,5 @@
 'use strict';
 require('dotenv').config();
-const { chromium } = require('patchright');
 const { io } = require('socket.io-client');
 const os = require('os');
 const path = require('path');
@@ -17,6 +16,7 @@ const activeBrowsers = new Map();
 const launching = new Set();
 
 async function launchProfile({ profileId, email, userId, browserState }) {
+  const { chromium } = require('patchright'); // lazy-load — only needed at launch time
   const profileDir = path.join(os.homedir(), '.fiona', 'profiles', profileId);
   const isFirstLaunch = !fs.existsSync(profileDir);
 

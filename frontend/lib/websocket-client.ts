@@ -119,6 +119,14 @@ class WebSocketClient {
     this.socket?.off('close-result', callback);
   }
 
+  onAgentConnectionChange(callback: (data: { connected: boolean; userId: string }) => void) {
+    this.socket?.on('agent-connection-change', callback);
+  }
+
+  offAgentConnectionChange(callback?: (data: { connected: boolean; userId: string }) => void) {
+    this.socket?.off('agent-connection-change', callback);
+  }
+
   getSocket(): Socket | null {
     return this.socket;
   }
