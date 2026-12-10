@@ -69,11 +69,22 @@ function startPanelServer(panelDir) {
       let reqPath = req.url.split('?')[0];
       if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
 
-      const filePath = path.join(panelDir, reqPath);
-      console.log('[PANEL SERVER]', req.method, reqPath, '→', filePath);
+      console.log('[PANEL SERVER]', req.method, reqPath);
 
-      if (!fs.existsSync(filePath)) {
-        // SPA fallback: serve index.html so Next.js router handles the route
+      const serveFile = (filePath) => {
+        try {
+          const ext = path.extname(filePath).toLowerCase();
+          const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+          res.writeHead(200, { 'Content-Type': contentType });
+          fs.createReadStream(filePath).pipe(res);
+        } catch (err) {
+          console.error('[PANEL SERVER] Stream error:', err.message);
+          res.writeHead(500);
+          res.end('Internal server error');
+        }
+      };
+
+      const serveFallback = () => {
         const indexPath = path.join(panelDir, 'index.html');
         if (fs.existsSync(indexPath)) {
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -82,36 +93,48 @@ function startPanelServer(panelDir) {
           res.writeHead(404);
           res.end('Not found');
         }
+      };
+
+      const filePath = path.join(panelDir, reqPath);
+
+      // 1. Exact file match — covers /_next/static/chunks/xxx.js and other assets
+      if (fs.existsSync(filePath)) {
+        try {
+          const stat = fs.statSync(filePath);
+          if (!stat.isDirectory()) {
+            serveFile(filePath);
+            return;
+          }
+        } catch (err) { /* fall through */ }
+      }
+
+      // 2. Try path + .html — this is the critical fix for Next.js routes:
+      //    /login → login.html, /dashboard → dashboard.html, /admin → admin.html
+      const cleanPath = reqPath.replace(/\/$/, '');
+      const htmlPath = path.join(panelDir, cleanPath + '.html');
+      if (fs.existsSync(htmlPath)) {
+        try {
+          const hstat = fs.statSync(htmlPath);
+          if (!hstat.isDirectory()) {
+            console.log('[PANEL SERVER] Serving route HTML:', cleanPath + '.html');
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            fs.createReadStream(htmlPath).pipe(res);
+            return;
+          }
+        } catch (err) { /* fall through */ }
+      }
+
+      // 3. Try path/index.html
+      const dirIndex = path.join(panelDir, cleanPath, 'index.html');
+      if (fs.existsSync(dirIndex)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(dirIndex).pipe(res);
         return;
       }
 
-      // Guard: if the resolved path is a directory, serve its index.html or fallback
-      try {
-        const stat = fs.statSync(filePath);
-        if (stat.isDirectory()) {
-          const dirIndex = path.join(filePath, 'index.html');
-          const fallback = path.join(panelDir, 'index.html');
-          const toServe = fs.existsSync(dirIndex) ? dirIndex : (fs.existsSync(fallback) ? fallback : null);
-          if (toServe) {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            fs.createReadStream(toServe).pipe(res);
-          } else {
-            console.error('[PANEL SERVER] 404: Directory has no index.html:', reqPath);
-            res.writeHead(404);
-            res.end('Not found');
-          }
-          return;
-        }
-
-        const ext = path.extname(filePath).toLowerCase();
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        res.writeHead(200, { 'Content-Type': contentType });
-        fs.createReadStream(filePath).pipe(res);
-      } catch (error) {
-        console.error('[PANEL SERVER] Error serving file:', reqPath, error.message);
-        res.writeHead(500);
-        res.end('Internal server error');
-      }
+      // 4. SPA fallback — unknown routes handled by client-side router
+      console.log('[PANEL SERVER] Fallback to index.html for:', reqPath);
+      serveFallback();
     });
 
     panelServer.listen(0, '127.0.0.1', () => {
