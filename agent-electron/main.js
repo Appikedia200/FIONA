@@ -29,10 +29,10 @@ const PATHS = {
     ? path.join(RESOURCES_PATH, 'agent.js')
     : path.join(__dirname, '../agent-test/agent.js'),
   panel: IS_PACKAGED
-    ? path.join(RESOURCES_PATH, 'panel/index.html')
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'panel', 'index.html')
     : path.join(__dirname, 'panel/index.html'),
   panelDir: IS_PACKAGED
-    ? path.join(RESOURCES_PATH, 'panel')
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'panel')
     : path.join(__dirname, 'panel'),
   patchright: IS_PACKAGED
     ? path.join(

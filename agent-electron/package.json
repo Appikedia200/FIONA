@@ -23,6 +23,7 @@
     "productName": "FIONA Agent",
     "asar": true,
     "asarUnpack": [
+      "panel/**",
       "node_modules/patchright/**",
       "node_modules/.bin/patchright*"
     ],
