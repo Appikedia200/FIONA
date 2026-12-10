@@ -65,6 +65,7 @@ export default function LoginPage() {
               serverUrl: API,
               email,
               password,
+              machineId,
             },
           });
 

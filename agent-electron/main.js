@@ -235,6 +235,7 @@ function startAgent(config) {
       SERVER_URL: config.serverUrl,
       AGENT_EMAIL: config.email,
       AGENT_PASSWORD: config.password,
+      AGENT_MACHINE_ID: config.machineId || '',
       ELECTRON_RUN_AS_NODE: '1',
     },
     stdio: ['pipe', 'pipe', 'pipe', 'ipc'],

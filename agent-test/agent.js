@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
-const { SERVER_URL, AGENT_EMAIL, AGENT_PASSWORD } = process.env;
+const { SERVER_URL, AGENT_EMAIL, AGENT_PASSWORD, AGENT_MACHINE_ID } = process.env;
 
 if (!SERVER_URL || !AGENT_EMAIL || !AGENT_PASSWORD) {
   console.error('[FIONA] Missing .env values.');
@@ -342,7 +342,7 @@ async function main() {
   const loginRes = await fetch(`${SERVER_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: AGENT_EMAIL, password: AGENT_PASSWORD }),
+    body: JSON.stringify({ email: AGENT_EMAIL, password: AGENT_PASSWORD, machineId: AGENT_MACHINE_ID || undefined }),
   });
 
   const loginData = await loginRes.json();
