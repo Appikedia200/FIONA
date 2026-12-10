@@ -12,6 +12,20 @@ if (process.argv.includes('--quit')) {
   process.exit(0);
 }
 
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+  process.exit(0);
+}
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
 const store = new Store();
 let mainWindow = null;
 let tray = null;
@@ -398,19 +412,29 @@ ipcMain.handle('post-login', async (event, data) => {
   try {
     const { role, config } = data;
 
-    if (role === 'TECHNICIAN') {
-      // Check if browser is installed
-      if (!isBrowserInstalled()) {
-        if (mainWindow) {
-          mainWindow.webContents.send('agent-log', '[FIONA] Installing Chromium browser...\n');
-        }
-        await installBrowser();
-        if (mainWindow) {
-          mainWindow.webContents.send('agent-log', '[FIONA] Browser installation complete!\n');
-        }
+    if (role === 'TECHNICIAN' && !isBrowserInstalled()) {
+      // Browser install is non-blocking — navigate to dashboard immediately
+      // Agent starts automatically once browser is ready
+      if (mainWindow) {
+        mainWindow.webContents.send('agent-log', '[FIONA] Downloading Chromium in background...\n');
       }
-
-      // Start agent
+      installBrowser()
+        .then(() => {
+          if (mainWindow) {
+            mainWindow.webContents.send('agent-log', '[FIONA] Chromium ready. Starting agent...\n');
+          }
+          startAgent(config);
+          if (mainWindow) {
+            mainWindow.webContents.send('agent-status', { running: agentRunning });
+          }
+        })
+        .catch((err) => {
+          if (mainWindow) {
+            mainWindow.webContents.send('agent-log', `[FIONA] Browser install failed: ${err.message}\n`);
+          }
+        });
+    } else {
+      // Browser already installed (TECHNICIAN) or ADMIN role — start agent now
       startAgent(config);
     }
 

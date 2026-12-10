@@ -56,8 +56,8 @@ export default function LoginPage() {
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
 
-      // Post-login hook for Electron
-      if (typeof window !== 'undefined' && (window as any).fiona?.isElectron && data.user.role === 'TECHNICIAN') {
+      // Post-login hook for Electron (both ADMIN and TECHNICIAN)
+      if (typeof window !== 'undefined' && (window as any).fiona?.isElectron) {
         try {
           const result = await (window as any).fiona.postLogin({
             role: data.user.role,
@@ -78,14 +78,7 @@ export default function LoginPage() {
         }
       }
 
-      // Redirect based on role
-      if (data.user.role === 'ADMIN') {
-        router.push('/admin');
-      } else {
-        router.push('/dashboard');
-      }
-      
-      // Reload to trigger auth context
+      // Redirect - single navigation to trigger auth context reload
       window.location.href = data.user.role === 'ADMIN' ? '/admin' : '/dashboard';
 
     } catch (err: any) {
