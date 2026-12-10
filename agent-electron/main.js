@@ -301,9 +301,6 @@ function createWindow() {
     },
   });
 
-  // Open DevTools for debugging (can be removed in production)
-  mainWindow.webContents.openDevTools();
-
   // Log page load events
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     console.error('[FIONA] Page failed to load:', validatedURL, errorCode, errorDescription);
