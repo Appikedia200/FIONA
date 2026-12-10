@@ -35,8 +35,8 @@ const PATHS = {
     ? path.join(RESOURCES_PATH, 'panel')
     : path.join(__dirname, 'panel'),
   patchright: IS_PACKAGED
-    ? path.join(RESOURCES_PATH, 'node_modules', '.bin', process.platform === 'win32' ? 'patchright.cmd' : 'patchright')
-    : path.join(__dirname, 'node_modules', '.bin', process.platform === 'win32' ? 'patchright.cmd' : 'patchright'),
+    ? path.join(RESOURCES_PATH, 'node_modules', 'patchright', 'cli.js')
+    : path.join(__dirname, 'node_modules', 'patchright', 'cli.js'),
   loading: path.join(__dirname, 'loading.html'),
 };
 
@@ -170,10 +170,11 @@ function isBrowserInstalled() {
 function installBrowser() {
   return new Promise((resolve, reject) => {
     if (!fs.existsSync(PATHS.patchright)) {
-      return reject(new Error('Patchright binary not found'));
+      return reject(new Error('Patchright CLI not found at: ' + PATHS.patchright));
     }
 
-    const installer = execFile(PATHS.patchright, ['install', 'chromium'], {
+    // Execute patchright CLI via node (since cli.js needs node to run)
+    const installer = execFile(process.execPath, [PATHS.patchright, 'install', 'chromium'], {
       timeout: 300000, // 5 minutes
     });
 
