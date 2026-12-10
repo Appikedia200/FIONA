@@ -4,7 +4,8 @@ import axios from 'axios';
 import bcrypt from 'bcryptjs';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const TelegramBot = require('node-telegram-bot-api');
+const TelegramBotModule = require('node-telegram-bot-api');
+const TelegramBot = TelegramBotModule.default ?? TelegramBotModule;
 
 class FionaBotService {
   private bot: any = null;

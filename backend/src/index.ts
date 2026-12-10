@@ -328,8 +328,12 @@ httpServer.listen(PORT, () => {
   logger.info(`🔌 WebSocket: ws://localhost:${PORT}`);
   logger.info(`🧹 Cleanup worker: Active`);
   
-  // Initialize Telegram bot (errors handled internally)
-  fionaBotService.initialize();
+  // Initialize Telegram bot — non-fatal if it fails
+  try {
+    fionaBotService.initialize();
+  } catch (err: any) {
+    logger.warn('Telegram bot failed to start (non-fatal):', err.message);
+  }
 });
 
 // ============================================

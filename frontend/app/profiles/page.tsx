@@ -119,6 +119,11 @@ export default function ProfilesPage() {
         setProfiles(response.data.profiles || []);
       }
     } catch (error: any) {
+      // Silently ignore 404 errors (profile not found)
+      if (error.response?.status === 404) {
+        setProfiles([]);
+        return;
+      }
       console.error('Failed to load profiles:', error);
       toast.error(error.response?.data?.error || 'Failed to load profiles');
     } finally {

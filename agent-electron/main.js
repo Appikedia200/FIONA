@@ -338,11 +338,10 @@ function createWindow() {
     }, 800);
   });
 
-  mainWindow.on('close', (event) => {
-    if (!app.isQuitting) {
-      event.preventDefault();
-      mainWindow.hide();
-    }
+  mainWindow.on('close', () => {
+    app.isQuitting = true;
+    stopAgent();
+    app.quit();
   });
 
   mainWindow.on('closed', () => {
@@ -451,7 +450,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  // Keep app running in background
+  app.quit();
 });
 
 app.on('before-quit', () => {
