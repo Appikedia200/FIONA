@@ -483,10 +483,10 @@ export default function ProfilesPage() {
           {filteredProfiles.map((profile) => (
             <div
               key={profile.id}
-              style={{ borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.1)', backgroundColor: '#151823', paddingLeft: '44px', paddingRight: '24px', paddingTop: '24px', paddingBottom: '24px', transition: 'border-color 0.2s', position: 'relative' }}
+              style={{ borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.1)', backgroundColor: '#151823', padding: '24px', transition: 'border-color 0.2s', position: 'relative' }}
             >
               {/* Select checkbox - top left */}
-              <div style={{ position: 'absolute', top: '16px', left: '16px' }}>
+              <div style={{ position: 'absolute', top: '20px', left: '20px' }}>
                 <input
                   type="checkbox"
                   checked={selected.has(profile.id)}
@@ -495,11 +495,11 @@ export default function ProfilesPage() {
                 />
               </div>
 
-              {/* Status Indicator & Delete */}
+              {/* Status Indicator & Delete - top right */}
               <div style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   onClick={() => handleDeleteProfile(profile.id)}
-                  style={{ padding: '4px', borderRadius: '6px', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(226,232,240,0.3)' }}
+                  style={{ padding: '4px', borderRadius: '6px', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(226,232,240,0.3)', transition: 'color 0.2s' }}
                   title="Delete profile"
                   onMouseEnter={e => (e.currentTarget.style.color = '#EF4444')}
                   onMouseLeave={e => (e.currentTarget.style.color = 'rgba(226,232,240,0.3)')}
@@ -507,19 +507,19 @@ export default function ProfilesPage() {
                   <Trash2 style={{ width: '14px', height: '14px' }} />
                 </button>
                 {profile.authStatus === 'AUTHENTICATED' ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '9999px', backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#10B981', border: '1px solid rgba(16, 185, 129, 0.2)', fontSize: '12px', fontWeight: 500 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '9999px', backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#10B981', border: '1px solid rgba(16, 185, 129, 0.2)', fontSize: '11px', fontWeight: 500, whiteSpace: 'nowrap' }}>
                     <Check style={{ width: '12px', height: '12px' }} />
                     Authenticated
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '9999px', backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', border: '1px solid rgba(239, 68, 68, 0.2)', fontSize: '12px', fontWeight: 500 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '9999px', backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', border: '1px solid rgba(239, 68, 68, 0.2)', fontSize: '11px', fontWeight: 500, whiteSpace: 'nowrap' }}>
                     Not Authenticated
                   </div>
                 )}
               </div>
 
-              {/* Profile Info */}
-              <div style={{ marginBottom: '16px' }}>
+              {/* Profile Info - with top margin to prevent overlap */}
+              <div style={{ marginTop: '32px', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
                   <div style={{ width: '40px', height: '40px', borderRadius: '50%', backgroundColor: 'rgba(79, 127, 255, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4F7FFF', fontWeight: 500 }}>
                     {profile.email.charAt(0).toUpperCase()}

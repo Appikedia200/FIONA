@@ -27,15 +27,14 @@ router.get('/', async (req: Request, res: Response) => {
     }
 
     const { campaignId, authStatus, isLaunched, email } = req.query;
-    const isAdmin = true;
 
     const result = await monitoringService.getAllProfiles({
-      userId: undefined,
+      userId: req.user.id,
       campaignId: campaignId as string,
       authStatus: authStatus as string,
       isLaunched: isLaunched === 'true',
       email: email as string,
-      isAdmin,
+      isAdmin: false,
     });
 
     // Format profiles to explicitly include required fields
