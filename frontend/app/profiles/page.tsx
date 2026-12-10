@@ -155,7 +155,15 @@ export default function ProfilesPage() {
       setLaunchPending(prev => { const s = new Set(prev); s.delete(id); return s; });
       const errorData = error.response?.data;
       if (errorData?.requiresAgent) {
-        toast.error('Agent not running. Start the FIONA agent on your PC first.');
+        // Check if agent process is alive but socket not yet connected
+        const processRunning = typeof window !== 'undefined' && (window as any).fiona?.isElectron
+          ? await (window as any).fiona.agentRunning().catch(() => false)
+          : false;
+        if (processRunning) {
+          toast.warning('Agent is connecting to server, please wait a moment and try again.');
+        } else {
+          toast.error('Agent not running. Start the FIONA agent on your PC first.');
+        }
       } else {
         toast.error(errorData?.error || 'Failed to launch profile');
       }

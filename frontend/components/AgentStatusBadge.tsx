@@ -20,7 +20,12 @@ export default function AgentStatusBadge() {
     let mounted = true;
     const checkStatus = async () => {
       try {
-        const response = await apiClient.get('/api/admin/profiles/agent-status');
+        // Use role-appropriate endpoint
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const endpoint = user.role === 'ADMIN'
+          ? '/api/admin/profiles/agent-status'
+          : '/api/profiles/agent-status';
+        const response = await apiClient.get(endpoint);
         if (mounted) {
           setAgentConnected(response.data.connected);
           setChecking(false);
