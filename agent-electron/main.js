@@ -34,12 +34,20 @@ const PATHS = {
   panelDir: IS_PACKAGED
     ? path.join(RESOURCES_PATH, 'panel')
     : path.join(__dirname, 'panel'),
-  patchright: path.join(
-    __dirname,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'patchright.cmd' : 'patchright'
-  ),
+  patchright: IS_PACKAGED
+    ? path.join(
+        process.resourcesPath,
+        'app.asar.unpacked',
+        'node_modules',
+        '.bin',
+        process.platform === 'win32' ? 'patchright.cmd' : 'patchright'
+      )
+    : path.join(
+        __dirname,
+        'node_modules',
+        '.bin',
+        process.platform === 'win32' ? 'patchright.cmd' : 'patchright'
+      ),
   loading: path.join(__dirname, 'loading.html'),
 };
 

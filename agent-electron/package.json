@@ -21,7 +21,11 @@
   "build": {
     "appId": "com.fiona.agent",
     "productName": "FIONA Agent",
-    "asar": false,
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/patchright/**",
+      "node_modules/.bin/patchright*"
+    ],
     "win": {
       "target": "nsis",
       "icon": "assets/icon.ico"
