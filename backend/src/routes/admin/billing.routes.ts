@@ -3,6 +3,7 @@ import prisma from '../../config/database';
 import { requireAdmin } from '../../middleware/rbac.middleware';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { logger } from '../../utils/logger.util';
+import bcrypt from 'bcryptjs';
 
 const router = Router();
 
@@ -137,6 +138,94 @@ router.post('/payments/:paymentId/confirm', async (req: Request, res: Response) 
     ]);
 
     logger.success(`Payment ${paymentId} confirmed by admin ${adminUserId}`);
+
+    // Send Telegram notification to user
+    const user = payment.user;
+    if (user && user.telegramChatId) {
+      try {
+        // Check if user needs password generation
+        if (!user.password || user.status === 'PENDING') {
+          // Generate random password
+          const generatePassword = (): string => {
+            const chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let password = '';
+            for (let i = 0; i < 12; i++) {
+              password += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return password;
+          };
+
+          const generatedPassword = generatePassword();
+          const hashedPassword = await bcrypt.hash(generatedPassword, 10);
+
+          // Update user
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              password: hashedPassword,
+              status: 'ACTIVE',
+              approvedAt: new Date(),
+              approvedBy: adminUserId,
+            },
+          });
+
+          // Create download token
+          const downloadToken = await prisma.downloadToken.create({
+            data: {
+              userId: user.id,
+              expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+            },
+          });
+
+          const downloadUrl = `${process.env.APP_DOWNLOAD_URL || 'https://panel.fioona.org'}/download/${downloadToken.token}`;
+
+          // Send credentials via Telegram (using raw bot API)
+          const botToken = process.env.FIOONA_BOT_TOKEN;
+          if (botToken) {
+            const telegramMessage = `✅ Payment Confirmed by Admin!\n\n` +
+              `Your FIONA account is ready:\n` +
+              `📧 Email: ${user.email}\n` +
+              `🔑 Password: \`${generatedPassword}\`\n\n` +
+              `Download the desktop app:\n${downloadUrl}\n\n` +
+              `🔒 This download link expires in 24 hours.`;
+
+            await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: user.telegramChatId,
+                text: telegramMessage,
+                parse_mode: 'Markdown',
+              }),
+            });
+
+            logger.success(`Sent credentials to ${user.email} via Telegram`);
+          }
+        } else {
+          // Existing user - just notify subscription renewed
+          const botToken = process.env.FIOONA_BOT_TOKEN;
+          if (botToken) {
+            const telegramMessage = `✅ Payment Confirmed by Admin!\n\n` +
+              `Your subscription has been activated.\n` +
+              `✨ Active until: ${newExpiresAt.toLocaleDateString()}`;
+
+            await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: user.telegramChatId,
+                text: telegramMessage,
+              }),
+            });
+
+            logger.success(`Sent renewal notification to ${user.email} via Telegram`);
+          }
+        }
+      } catch (notifyError: any) {
+        logger.error('Telegram notification error:', notifyError.message);
+        // Don't fail the request if notification fails
+      }
+    }
 
     return res.json({
       success: true,

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Settings as SettingsIcon, ArrowLeft, Save } from 'lucide-react';
+import { Settings as SettingsIcon, ArrowLeft, Save, RefreshCw } from 'lucide-react';
 
 interface BillingSettings {
   btcWallet: string;
@@ -15,6 +15,7 @@ export default function BillingSettingsPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [calculatingBtc, setCalculatingBtc] = useState(false);
   const [settings, setSettings] = useState<BillingSettings>({
     btcWallet: '',
     usdtWallet: '',
@@ -45,6 +46,39 @@ export default function BillingSettingsPage() {
       console.error('Fetch settings error:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const calculateBtcPrice = async () => {
+    if (!settings.priceUsdt || settings.priceUsdt <= 0) {
+      alert('Please enter a valid USDT price first');
+      return;
+    }
+
+    setCalculatingBtc(true);
+    try {
+      // Fetch live BTC/USDT rate from Binance
+      const response = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
+      const data = await response.json();
+      
+      if (data.price) {
+        const btcPriceInUsdt = parseFloat(data.price);
+        const btcAmount = settings.priceUsdt / btcPriceInUsdt;
+        
+        setSettings({
+          ...settings,
+          priceBtc: parseFloat(btcAmount.toFixed(8)),
+        });
+        
+        alert(`BTC price calculated: ${btcAmount.toFixed(8)} BTC (1 BTC = $${btcPriceInUsdt.toFixed(2)} USDT)`);
+      } else {
+        alert('Failed to fetch BTC price');
+      }
+    } catch (error: any) {
+      console.error('Calculate BTC error:', error);
+      alert('Failed to fetch live BTC price: ' + error.message);
+    } finally {
+      setCalculatingBtc(false);
     }
   };
 
@@ -154,13 +188,13 @@ export default function BillingSettingsPage() {
 
             <div>
               <label style={{ fontSize: '12px', color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                USDT Wallet Address (ERC-20)
+                USDT Wallet Address (TRC20)
               </label>
               <input
                 type="text"
                 value={settings.usdtWallet}
                 onChange={(e) => setSettings({ ...settings, usdtWallet: e.target.value })}
-                placeholder="0x..."
+                placeholder="T..."
                 style={{
                   width: '100%',
                   backgroundColor: '#0C0E14',
@@ -185,9 +219,12 @@ export default function BillingSettingsPage() {
             marginBottom: '24px',
           }}
         >
-          <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#E2E8F0', marginBottom: '24px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#E2E8F0', marginBottom: '8px' }}>
             Monthly Pricing
           </h2>
+          <p style={{ fontSize: '12px', color: '#64748B', marginBottom: '24px' }}>
+            Set USDT price and auto-calculate BTC using live exchange rate
+          </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
             <div>
@@ -216,22 +253,46 @@ export default function BillingSettingsPage() {
               <label style={{ fontSize: '12px', color: '#64748B', display: 'block', marginBottom: '8px' }}>
                 Price in BTC (per month)
               </label>
-              <input
-                type="number"
-                step="0.00000001"
-                value={settings.priceBtc}
-                onChange={(e) => setSettings({ ...settings, priceBtc: parseFloat(e.target.value) })}
-                style={{
-                  width: '100%',
-                  backgroundColor: '#0C0E14',
-                  border: '1px solid #1E2433',
-                  borderRadius: '6px',
-                  padding: '12px',
-                  color: '#E2E8F0',
-                  fontSize: '14px',
-                }}
-                required
-              />
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="number"
+                  step="0.00000001"
+                  value={settings.priceBtc}
+                  onChange={(e) => setSettings({ ...settings, priceBtc: parseFloat(e.target.value) })}
+                  style={{
+                    flex: 1,
+                    backgroundColor: '#0C0E14',
+                    border: '1px solid #1E2433',
+                    borderRadius: '6px',
+                    padding: '12px',
+                    color: '#E2E8F0',
+                    fontSize: '14px',
+                  }}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={calculateBtcPrice}
+                  disabled={calculatingBtc}
+                  style={{
+                    backgroundColor: calculatingBtc ? '#1E293B' : '#3B82F6',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '12px',
+                    color: '#FFFFFF',
+                    cursor: calculatingBtc ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  title="Auto-calculate BTC from USDT using live exchange rate"
+                >
+                  <RefreshCw size={16} />
+                </button>
+              </div>
+              <p style={{ fontSize: '11px', color: '#64748B', marginTop: '6px' }}>
+                Click <RefreshCw size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> to auto-calculate from USDT
+              </p>
             </div>
           </div>
         </div>
