@@ -469,4 +469,19 @@ router.delete('/users/:userId/device', async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * GET /api/admin/billing/btc-rate
+ * Fetch live BTC/USD rate from CoinGecko (proxied server-side)
+ */
+router.get('/btc-rate', async (req: Request, res: Response) => {
+  try {
+    const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd');
+    const data = await response.json() as { bitcoin: { usd: number } };
+    return res.json({ success: true, rate: data.bitcoin.usd });
+  } catch (error: any) {
+    logger.error('Fetch BTC rate error:', error.message);
+    return res.status(500).json({ success: false, error: 'Failed to fetch BTC rate' });
+  }
+});
+
 export default router;

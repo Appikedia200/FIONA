@@ -41,9 +41,9 @@ export default function BillingSettingsPage() {
   const fetchBtcRate = async () => {
     try {
       setFetchingRate(true);
-      const res = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
+      const res = await fetch(`${API}/api/admin/billing/btc-rate`, { headers: authHeaders() });
       const data = await res.json();
-      const rate = parseFloat(data.price);
+      const rate = data.rate;
       setBtcRate(rate);
       return rate;
     } catch (err) {
