@@ -14,7 +14,7 @@ class FionaBotService {
 
   initialize() {
     const token = process.env.FIOONA_BOT_TOKEN;
-    
+
     if (!token) {
       logger.warn('FIOONA_BOT_TOKEN not set. Telegram bot disabled.');
       return;
@@ -33,8 +33,8 @@ class FionaBotService {
     // /start command
     this.bot.onText(/\/start/, async (msg: any) => {
       const chatId = msg.chat.id;
-      
-      await this.bot!.sendMessage(chatId, 
+
+      await this.bot!.sendMessage(chatId,
         '👋 Welcome to Fioona Bot\n' +
         'Your gateway to the FIONA platform.\n\n' +
         'What would you like to do?',
@@ -59,12 +59,12 @@ class FionaBotService {
       await this.bot!.answerCallbackQuery(query.id);
 
       if (data === 'buy_access') {
-        await this.bot!.sendMessage(chatId, 
+        await this.bot!.sendMessage(chatId,
           'Select your payment method:',
           {
             reply_markup: {
               inline_keyboard: [
-                [{ text: '🟡 USDT (TRC20)', callback_data: 'pay_usdt' }],
+                [{ text: '💵 USDT (TRC20)', callback_data: 'pay_usdt' }],
                 [{ text: '🟠 BTC', callback_data: 'pay_btc' }],
               ],
             },
@@ -77,7 +77,7 @@ class FionaBotService {
         this.userCurrency.set(chatId.toString(), 'BTC');
         await this.showPaymentInstructions(chatId, 'BTC');
       } else if (data === 'contact_support') {
-        await this.bot!.sendMessage(chatId, 
+        await this.bot!.sendMessage(chatId,
           '📞 Contact Support\n' +
           'Reach out to our team for help:\n' +
           '@FIONASupport'
@@ -127,13 +127,13 @@ class FionaBotService {
         network = 'BTC';
       }
 
-      const message = 
-        '🛒 Order Summary\n\n' +
+      const message =
+        '🧾 Order Summary\n\n' +
         '📦 Product: FIONA Agent Access\n' +
         '📅 Plan: 1 Month\n' +
-        `💳 Pay with: ${network}\n` +
-        `📬 Address: \`${address}\`\n` +
-        `💰 Amount: ${amount}${currency === 'BTC' ? ' BTC' : ''}\n\n` +
+        `💰 Pay with: ${network}\n` +
+        `📍 Address: \`${address}\`\n` +
+        `💵 Amount: ${amount}${currency === 'BTC' ? ' BTC' : ''}\n\n` +
         'After paying, send your TxID here and we will verify automatically.\n\n' +
         '⚠️ Send the exact amount to the exact address.';
 
@@ -147,7 +147,7 @@ class FionaBotService {
   private async handleTxIdSubmission(chatId: number, txHash: string, username?: string) {
     try {
       const chatIdStr = chatId.toString();
-      
+
       // Check if user is already linked
       let user = await prisma.user.findUnique({
         where: { telegramChatId: chatIdStr },
@@ -155,7 +155,7 @@ class FionaBotService {
 
       if (!user) {
         // Ask for email
-        await this.bot!.sendMessage(chatId, 
+        await this.bot!.sendMessage(chatId,
           '📧 What email would you like to register with?\n' +
           'Please send your email address:'
         );
@@ -241,11 +241,23 @@ class FionaBotService {
     try {
       const currency = this.userCurrency.get(chatId.toString()) || 'USDT';
 
+      // Fetch admin settings for current prices
+      const settings = await prisma.adminSettings.findUnique({
+        where: { id: 'singleton' },
+      });
+
+      if (!settings) {
+        await this.bot!.sendMessage(chatId, '❌ Payment system not configured. Please contact support.');
+        return;
+      }
+
+      const amount = currency === 'USDT' ? settings.priceUsdt : settings.priceBtc;
+
       // Create payment record
       await prisma.payment.create({
         data: {
           userId,
-          amount: currency === 'USDT' ? 50 : 0.0005,
+          amount,
           currency,
           txHash,
           status: 'PENDING',
@@ -253,10 +265,10 @@ class FionaBotService {
         },
       });
 
-      await this.bot!.sendMessage(chatId, 
+      await this.bot!.sendMessage(chatId,
         '✅ Transaction received!\n\n' +
         `📧 Email: ${email}\n` +
-        `🔗 TxID: ${txHash.substring(0, 16)}...\n\n` +
+        `🔑 TxID: ${txHash.substring(0, 16)}...\n\n` +
         '⏳ Your payment is being verified on the blockchain.\n' +
         'This usually takes 2-5 minutes.\n\n' +
         'You will be notified once confirmed.'
@@ -274,13 +286,13 @@ class FionaBotService {
   private async verifyTronTransaction(txHash: string, expectedWallet: string, expectedAmount: number): Promise<{ confirmed: boolean; amount: number; confirmations: number }> {
     try {
       const response = await axios.get(`https://api.trongrid.io/v1/transactions/${txHash}/events`);
-      
+
       if (!response.data || !response.data.data) {
         return { confirmed: false, amount: 0, confirmations: 0 };
       }
 
       // Find Transfer event
-      const transferEvent = response.data.data.find((event: any) => 
+      const transferEvent = response.data.data.find((event: any) =>
         event.event_name === 'Transfer'
       );
 
@@ -323,7 +335,7 @@ class FionaBotService {
       }
 
       // Find output matching our wallet
-      const output = response.data.vout.find((vout: any) => 
+      const output = response.data.vout.find((vout: any) =>
         vout.scriptpubkey_address === expectedWallet
       );
 
@@ -341,7 +353,7 @@ class FionaBotService {
 
       // Get confirmations from status
       const statusResponse = await axios.get(`https://blockstream.info/api/tx/${txHash}/status`);
-      const confirmations = statusResponse.data?.block_height ? 
+      const confirmations = statusResponse.data?.block_height ?
         await this.getBtcCurrentHeight() - statusResponse.data.block_height + 1 : 0;
 
       return { confirmed: confirmations >= 3, amount, confirmations };
@@ -489,7 +501,7 @@ class FionaBotService {
 
         // Send credentials to user
         if (user.telegramChatId) {
-          await this.bot!.sendMessage(parseInt(user.telegramChatId), 
+          await this.bot!.sendMessage(parseInt(user.telegramChatId),
             '✅ Payment Confirmed!\n\n' +
             'Your FIONA account is ready:\n' +
             `📧 Email: ${user.email}\n` +
@@ -505,7 +517,7 @@ class FionaBotService {
       } else {
         // Existing user renewal
         if (user.telegramChatId) {
-          await this.bot!.sendMessage(parseInt(user.telegramChatId), 
+          await this.bot!.sendMessage(parseInt(user.telegramChatId),
             '✅ Payment Confirmed!\n\n' +
             'Your subscription has been renewed.\n' +
             `✨ Active until: ${expiresAt.toLocaleDateString()}`
@@ -527,79 +539,6 @@ class FionaBotService {
       password += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     return password;
-  }
-
-  async notifyConfirmedPayment(paymentId: string) {
-    try {
-      const payment = await prisma.payment.findUnique({
-        where: { id: paymentId },
-        include: { user: true },
-      });
-
-      if (!payment || !payment.user) {
-        logger.warn(`Payment ${paymentId} not found for notification`);
-        return;
-      }
-
-      const user = payment.user;
-      if (!user.telegramChatId) {
-        logger.info(`User ${user.email} has no Telegram chat ID for notification`);
-        return;
-      }
-
-      // Calculate expiry date
-      const subscription = await prisma.subscription.findUnique({
-        where: { userId: user.id },
-      });
-
-      const expiresAt = subscription?.expiresAt 
-        ? subscription.expiresAt.toLocaleDateString()
-        : 'Unknown';
-
-      await this.bot!.sendMessage(parseInt(user.telegramChatId), 
-        '✅ Payment Confirmed by Admin!\n\n' +
-        'Your subscription has been activated.\n' +
-        `✨ Active until: ${expiresAt}\n\n` +
-        'You can now use the FIONA desktop app.'
-      );
-
-      logger.success(`Sent payment confirmation notification to ${user.email}`);
-    } catch (error: any) {
-      logger.error('Notify confirmed payment error:', error.message);
-      throw error;
-    }
-  }
-
-  async notifyRejectedPayment(paymentId: string) {
-    try {
-      const payment = await prisma.payment.findUnique({
-        where: { id: paymentId },
-        include: { user: true },
-      });
-
-      if (!payment || !payment.user) {
-        logger.warn(`Payment ${paymentId} not found for notification`);
-        return;
-      }
-
-      const user = payment.user;
-      if (!user.telegramChatId) {
-        logger.info(`User ${user.email} has no Telegram chat ID for notification`);
-        return;
-      }
-
-      await this.bot!.sendMessage(parseInt(user.telegramChatId), 
-        '❌ Payment Rejected\n\n' +
-        'Your payment submission was reviewed and rejected.\n' +
-        `Transaction: ${payment.txHash}\n\n` +
-        'Please check your transaction details and submit again, or contact support.'
-      );
-
-      logger.success(`Sent payment rejection notification to ${user.email}`);
-    } catch (error: any) {
-      logger.error('Notify rejected payment error:', error.message);
-      throw error;
-    }
   }
 
   stop() {
