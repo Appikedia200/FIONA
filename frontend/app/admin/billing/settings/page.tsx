@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Settings as SettingsIcon, ArrowLeft, Save, RefreshCw } from 'lucide-react';
+import { Settings as SettingsIcon, ArrowLeft, Save } from 'lucide-react';
 
 interface BillingSettings {
   btcWallet: string;
@@ -15,7 +15,9 @@ export default function BillingSettingsPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [calculatingBtc, setCalculatingBtc] = useState(false);
+  // CHANGE 1: Two new state variables
+  const [btcRate, setBtcRate] = useState(0);
+  const [fetchingRate, setFetchingRate] = useState(false);
   const [settings, setSettings] = useState<BillingSettings>({
     btcWallet: '',
     usdtWallet: '',
@@ -29,9 +31,28 @@ export default function BillingSettingsPage() {
     Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
   });
 
+  // CHANGE 3: Call fetchBtcRate on page load
   useEffect(() => {
     fetchSettings();
+    fetchBtcRate();
   }, []);
+
+  // CHANGE 2: Fetch live BTC price from Binance
+  const fetchBtcRate = async () => {
+    try {
+      setFetchingRate(true);
+      const res = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
+      const data = await res.json();
+      const rate = parseFloat(data.price);
+      setBtcRate(rate);
+      return rate;
+    } catch (err) {
+      console.error('Failed to fetch BTC rate:', err);
+      return 0;
+    } finally {
+      setFetchingRate(false);
+    }
+  };
 
   const fetchSettings = async () => {
     try {
@@ -46,39 +67,6 @@ export default function BillingSettingsPage() {
       console.error('Fetch settings error:', err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const calculateBtcPrice = async () => {
-    if (!settings.priceUsdt || settings.priceUsdt <= 0) {
-      alert('Please enter a valid USDT price first');
-      return;
-    }
-
-    setCalculatingBtc(true);
-    try {
-      // Fetch live BTC/USDT rate from Binance
-      const response = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
-      const data = await response.json();
-      
-      if (data.price) {
-        const btcPriceInUsdt = parseFloat(data.price);
-        const btcAmount = settings.priceUsdt / btcPriceInUsdt;
-        
-        setSettings({
-          ...settings,
-          priceBtc: parseFloat(btcAmount.toFixed(8)),
-        });
-        
-        alert(`BTC price calculated: ${btcAmount.toFixed(8)} BTC (1 BTC = $${btcPriceInUsdt.toFixed(2)} USDT)`);
-      } else {
-        alert('Failed to fetch BTC price');
-      }
-    } catch (error: any) {
-      console.error('Calculate BTC error:', error);
-      alert('Failed to fetch live BTC price: ' + error.message);
-    } finally {
-      setCalculatingBtc(false);
     }
   };
 
@@ -223,10 +211,11 @@ export default function BillingSettingsPage() {
             Monthly Pricing
           </h2>
           <p style={{ fontSize: '12px', color: '#64748B', marginBottom: '24px' }}>
-            Set USDT price and auto-calculate BTC using live exchange rate
+            Set USDT price — BTC equivalent is auto-calculated from live Binance rate
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+            {/* USDT Price */}
             <div>
               <label style={{ fontSize: '12px', color: '#64748B', display: 'block', marginBottom: '8px' }}>
                 Price in USDT (per month)
@@ -235,7 +224,15 @@ export default function BillingSettingsPage() {
                 type="number"
                 step="0.01"
                 value={settings.priceUsdt}
-                onChange={(e) => setSettings({ ...settings, priceUsdt: parseFloat(e.target.value) })}
+                // CHANGE 4: Auto-calculate BTC when USDT price changes
+                onChange={(e) => {
+                  const usdt = parseFloat(e.target.value) || 0;
+                  setSettings(prev => ({
+                    ...prev,
+                    priceUsdt: usdt,
+                    priceBtc: btcRate > 0 ? parseFloat((usdt / btcRate).toFixed(8)) : prev.priceBtc,
+                  }));
+                }}
                 style={{
                   width: '100%',
                   backgroundColor: '#0C0E14',
@@ -249,50 +246,58 @@ export default function BillingSettingsPage() {
               />
             </div>
 
+            {/* CHANGE 5: BTC price read-only with live rate display and Sync button */}
             <div>
               <label style={{ fontSize: '12px', color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                Price in BTC (per month)
+                Price in BTC (per month) — auto-calculated
               </label>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
                   type="number"
                   step="0.00000001"
                   value={settings.priceBtc}
-                  onChange={(e) => setSettings({ ...settings, priceBtc: parseFloat(e.target.value) })}
+                  readOnly
                   style={{
-                    flex: 1,
+                    width: '100%',
                     backgroundColor: '#0C0E14',
                     border: '1px solid #1E2433',
                     borderRadius: '6px',
                     padding: '12px',
-                    color: '#E2E8F0',
+                    color: '#94A3B8',
                     fontSize: '14px',
+                    cursor: 'not-allowed',
                   }}
-                  required
                 />
                 <button
                   type="button"
-                  onClick={calculateBtcPrice}
-                  disabled={calculatingBtc}
-                  style={{
-                    backgroundColor: calculatingBtc ? '#1E293B' : '#3B82F6',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '12px',
-                    color: '#FFFFFF',
-                    cursor: calculatingBtc ? 'not-allowed' : 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                  onClick={async () => {
+                    const rate = await fetchBtcRate();
+                    if (rate > 0) {
+                      setSettings(prev => ({
+                        ...prev,
+                        priceBtc: parseFloat((prev.priceUsdt / rate).toFixed(8)),
+                      }));
+                    }
                   }}
-                  title="Auto-calculate BTC from USDT using live exchange rate"
+                  style={{
+                    backgroundColor: '#1E2433',
+                    border: '1px solid #2D3748',
+                    borderRadius: '6px',
+                    padding: '12px 16px',
+                    color: '#64748B',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
                 >
-                  <RefreshCw size={16} />
+                  {fetchingRate ? '...' : '↻ Sync'}
                 </button>
               </div>
-              <p style={{ fontSize: '11px', color: '#64748B', marginTop: '6px' }}>
-                Click <RefreshCw size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> to auto-calculate from USDT
-              </p>
+              {btcRate > 0 && (
+                <p style={{ fontSize: '11px', color: '#475569', marginTop: '6px' }}>
+                  1 BTC = ${btcRate.toLocaleString()} USDT (Binance live rate)
+                </p>
+              )}
             </div>
           </div>
         </div>
