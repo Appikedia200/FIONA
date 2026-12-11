@@ -522,6 +522,8 @@ model Payment {
   confirmedAt        DateTime?
   confirmedBy        String?
   subscriptionMonths Int             @default(1)
+  telegramMessageId  Int?
+  expiresAt          DateTime?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
