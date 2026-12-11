@@ -529,6 +529,79 @@ class FionaBotService {
     return password;
   }
 
+  async notifyConfirmedPayment(paymentId: string) {
+    try {
+      const payment = await prisma.payment.findUnique({
+        where: { id: paymentId },
+        include: { user: true },
+      });
+
+      if (!payment || !payment.user) {
+        logger.warn(`Payment ${paymentId} not found for notification`);
+        return;
+      }
+
+      const user = payment.user;
+      if (!user.telegramChatId) {
+        logger.info(`User ${user.email} has no Telegram chat ID for notification`);
+        return;
+      }
+
+      // Calculate expiry date
+      const subscription = await prisma.subscription.findUnique({
+        where: { userId: user.id },
+      });
+
+      const expiresAt = subscription?.expiresAt 
+        ? subscription.expiresAt.toLocaleDateString()
+        : 'Unknown';
+
+      await this.bot!.sendMessage(parseInt(user.telegramChatId), 
+        '✅ Payment Confirmed by Admin!\n\n' +
+        'Your subscription has been activated.\n' +
+        `✨ Active until: ${expiresAt}\n\n` +
+        'You can now use the FIONA desktop app.'
+      );
+
+      logger.success(`Sent payment confirmation notification to ${user.email}`);
+    } catch (error: any) {
+      logger.error('Notify confirmed payment error:', error.message);
+      throw error;
+    }
+  }
+
+  async notifyRejectedPayment(paymentId: string) {
+    try {
+      const payment = await prisma.payment.findUnique({
+        where: { id: paymentId },
+        include: { user: true },
+      });
+
+      if (!payment || !payment.user) {
+        logger.warn(`Payment ${paymentId} not found for notification`);
+        return;
+      }
+
+      const user = payment.user;
+      if (!user.telegramChatId) {
+        logger.info(`User ${user.email} has no Telegram chat ID for notification`);
+        return;
+      }
+
+      await this.bot!.sendMessage(parseInt(user.telegramChatId), 
+        '❌ Payment Rejected\n\n' +
+        'Your payment submission was reviewed and rejected.\n' +
+        `Transaction: ${payment.txHash}\n\n` +
+        'Please check your transaction details and submit again, or contact support.'
+      );
+
+      logger.success(`Sent payment rejection notification to ${user.email}`);
+    } catch (error: any) {
+      logger.error('Notify rejected payment error:', error.message);
+      throw error;
+    }
+  }
+
   stop() {
     if (this.verificationInterval) {
       clearInterval(this.verificationInterval);

@@ -3,6 +3,7 @@ import prisma from '../../config/database';
 import { requireAdmin } from '../../middleware/rbac.middleware';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { logger } from '../../utils/logger.util';
+import botService from '../../services/fioona-bot.service';
 
 const router = Router();
 
@@ -137,6 +138,7 @@ router.post('/payments/:paymentId/confirm', async (req: Request, res: Response) 
     ]);
 
     logger.success(`Payment ${paymentId} confirmed by admin ${adminUserId}`);
+    botService.notifyConfirmedPayment(paymentId).catch((e: any) => logger.error('Bot notify confirm error:', e.message));
 
     return res.json({
       success: true,
@@ -170,6 +172,7 @@ router.post('/payments/:paymentId/reject', async (req: Request, res: Response) =
     });
 
     logger.info(`Payment ${paymentId} rejected`);
+    botService.notifyRejectedPayment(paymentId).catch((e: any) => logger.error('Bot notify reject error:', e.message));
 
     return res.json({
       success: true,
