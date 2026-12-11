@@ -413,17 +413,20 @@ class FionaBotService {
 
         let result: { confirmed: boolean; amount: number; confirmations: number };
 
+        // Use the amount stored at payment submission time, not current price
+        const expectedAmount = payment.amount;
+
         if (payment.currency === 'USDT') {
           result = await this.verifyTronTransaction(
             payment.txHash,
             settings.usdtWallet || '',
-            settings.priceUsdt
+            expectedAmount
           );
         } else {
           result = await this.verifyBtcTransaction(
             payment.txHash,
             settings.btcWallet || '',
-            settings.priceBtc
+            expectedAmount
           );
         }
 
