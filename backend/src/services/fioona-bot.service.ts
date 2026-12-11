@@ -120,103 +120,92 @@ class FionaBotService {
   private async showMyLogins(chatId: number) {
     try {
       const chatIdStr = chatId.toString();
-      const user = await prisma.user.findUnique({
+      const users = await prisma.user.findMany({
         where: { telegramChatId: chatIdStr },
         include: { subscription: true },
       });
 
-      if (!user || user.status !== 'ACTIVE') {
+      if (!users || users.length === 0) {
         await this.bot!.sendMessage(chatId,
-          '\u274C No active account found.\n\nYou don\'t have an active subscription yet.\n\nUse /start and click Buy Access to get started.',
+          '\u274C No accounts found linked to this Telegram.\n\nUse /start and click Buy Access to get started.',
           { reply_markup: { inline_keyboard: [[{ text: '\uD83D\uDED2 Buy Access', callback_data: 'buy_access' }]] } }
         );
         return;
       }
 
-      const sub = user.subscription;
-      const expiryText = sub?.isLifetime ? 'Lifetime \u2665\uFE0F' :
-        sub?.expiresAt ? sub.expiresAt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Unknown';
-      const statusText = sub?.status === 'ACTIVE' ? '\u2705 Active' : '\u274C Inactive';
+      let message = '\uD83D\uDD10 Your FIONA Accounts\n\n';
+      for (const user of users) {
+        const sub = user.subscription;
+        const isActive = sub?.status === 'ACTIVE';
+        const expiryText = sub?.isLifetime ? 'Lifetime \u2665\uFE0F' :
+          sub?.expiresAt ? sub.expiresAt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'No subscription';
+        const statusIcon = isActive ? '\u2705' : '\u274C';
 
-      // Create a fresh download token
-      const downloadToken = await prisma.downloadToken.create({
-        data: { userId: user.id, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-      });
-      const downloadUrl = `${process.env.APP_DOWNLOAD_URL || 'https://panel.fioona.org'}/download/${downloadToken.token}`;
+        message += `${statusIcon} ${user.email}\n`;
+        message += `   Status: ${isActive ? 'Active' : 'Inactive'}\n`;
+        message += `   Expires: ${expiryText}\n\n`;
+      }
 
-      const message =
-        '\uD83D\uDD10 Your FIONA Account\n\n' +
-        `\uD83D\uDCE7 Email: ${user.email}\n` +
-        `\uD83D\uDD11 Password: (use the one sent at registration)\n\n` +
-        `\uD83D\uDCC5 Subscription: ${statusText}\n` +
-        `\u23F0 Expires: ${expiryText}\n\n` +
-        `\uD83D\uDCE5 Download FIONA Agent:\n${downloadUrl}\n\n` +
-        `\uD83D\uDD12 Download link expires in 24 hours.`;
+      // Find first active user for download link
+      const activeUser = users.find(u => u.subscription?.status === 'ACTIVE');
+      if (activeUser) {
+        const downloadToken = await prisma.downloadToken.create({
+          data: { userId: activeUser.id, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+        });
+        const downloadUrl = `${process.env.APP_DOWNLOAD_URL || 'https://panel.fioona.org'}/download/${downloadToken.token}`;
+        message += `\uD83D\uDCE5 Download FIONA Agent:\n${downloadUrl}\n\uD83D\uDD12 Link expires in 24 hours.`;
+      }
 
       await this.bot!.sendMessage(chatId, message, {
         reply_markup: {
           inline_keyboard: [
-            [{ text: '\uD83D\uDD04 Refresh Download Link', callback_data: 'refresh_logins' }],
+            [{ text: '\uD83D\uDD04 Refresh', callback_data: 'refresh_logins' }],
             [{ text: '\u25C0\uFE0F Back', callback_data: 'back_main' }],
           ],
         },
       });
     } catch (error: any) {
       logger.error('Show my logins error:', error.message);
-      await this.bot!.sendMessage(chatId, '\u274C Error loading your account. Please try again.');
+      await this.bot!.sendMessage(chatId, '\u274C Error loading accounts. Please try again.');
     }
   }
 
   private async createInvoice(chatId: number, currency: string) {
     try {
       const chatIdStr = chatId.toString();
-
-      // Get settings
       const settings = await prisma.adminSettings.findUnique({ where: { id: 'singleton' } });
       if (!settings) {
         await this.bot!.sendMessage(chatId, '\u274C Payment system not configured. Contact support.');
         return;
       }
-
       const address = currency === 'USDT' ? (settings.usdtWallet || '') : (settings.btcWallet || '');
       const amount = currency === 'USDT' ? settings.priceUsdt : settings.priceBtc;
       const network = currency === 'USDT' ? 'USDT TRON (TRC20)' : 'BTC';
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 60 minutes
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
 
-      let user = await prisma.user.findUnique({ where: { telegramChatId: chatIdStr } });
+      await this.bot!.sendMessage(chatId, '\uD83D\uDCE7 Please enter the email address for this purchase:');
 
-      if (!user) {
-        // Need email first
-        await this.bot!.sendMessage(chatId,
-          '\uD83D\uDCE7 What email would you like to register with?\n\nPlease type your email address:'
-        );
+      const emailHandler = async (msg: any) => {
+        if (msg.chat.id !== chatId || !msg.text || msg.text.startsWith('/')) return;
+        const email = msg.text.trim();
+        if (!email.includes('@') || !email.includes('.')) {
+          await this.bot!.sendMessage(chatId, '\u274C Invalid email format. Please try again:');
+          return;
+        }
+        this.bot!.removeListener('message', emailHandler);
 
-        const emailHandler = async (msg: any) => {
-          if (msg.chat.id !== chatId || !msg.text || msg.text.startsWith('/')) return;
-          const email = msg.text.trim();
-          if (!email.includes('@') || !email.includes('.')) {
-            await this.bot!.sendMessage(chatId, '\u274C Invalid email. Please try again:');
-            return;
-          }
-          this.bot!.removeListener('message', emailHandler);
-
-          let existingUser = await prisma.user.findUnique({ where: { email } });
-          if (existingUser) {
-            await prisma.user.update({ where: { id: existingUser.id }, data: { telegramChatId: chatIdStr, telegramUsername: msg.from?.username } });
-          } else {
-            existingUser = await prisma.user.create({
-              data: { email, password: '', role: 'TECHNICIAN', status: 'PENDING', telegramChatId: chatIdStr, telegramUsername: msg.from?.username },
-            });
-            await prisma.subscription.create({ data: { userId: existingUser.id, status: 'PENDING', isLifetime: false } });
-          }
-          await this.sendInvoice(chatId, chatIdStr, existingUser.id, email, currency, address, amount, network, expiresAt, settings);
-        };
-        this.bot!.on('message', emailHandler);
-        return;
-      }
-
-      await this.sendInvoice(chatId, chatIdStr, user.id, user.email, currency, address, amount, network, expiresAt, settings);
-
+        let user = await prisma.user.findUnique({ where: { email } });
+        if (user) {
+          await prisma.user.update({ where: { id: user.id }, data: { telegramChatId: chatIdStr, telegramUsername: msg.from?.username } });
+        } else {
+          user = await prisma.user.create({
+            data: { email, password: '', role: 'TECHNICIAN', status: 'PENDING', telegramChatId: chatIdStr, telegramUsername: msg.from?.username },
+          });
+          await prisma.subscription.create({ data: { userId: user.id, status: 'PENDING', isLifetime: false } });
+        }
+        await this.sendInvoice(chatId, chatIdStr, user.id, email, currency, address, amount, network, expiresAt, settings);
+      };
+      this.bot!.on('message', emailHandler);
     } catch (error: any) {
       logger.error('Create invoice error:', error.message);
       await this.bot!.sendMessage(chatId, '\u274C Error creating invoice. Please try again.');
