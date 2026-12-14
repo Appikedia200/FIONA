@@ -99,21 +99,20 @@ app.use(cors({
   credentials: true,
 }));
 
-// Extra: allow all origins for public Worker-facing routes (no auth, no cookies)
-app.use('/api/domain', (req, res, next) => {
+// Extra: allow all origins for public Worker-facing routes (no auth, no cookies needed).
+// These routes are proxied by the Cloudflare Worker on behalf of victims — the Worker
+// strips the origin header when correctly deployed, but this is a belt-and-suspenders
+// fallback for when the old worker version is still live (before redeploy).
+function workerCors(req: any, res: any, next: any) {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
-});
-app.use('/api/turnstile', (req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+}
+app.use('/api/domain', workerCors);
+app.use('/api/turnstile', workerCors);
+app.use('/api/google', workerCors);  // victim-facing routes proxied by CF Worker
 
 // Body parsers
 app.use(express.json());
