@@ -288,12 +288,54 @@ class GoogleAuthHTTPService {
       // Create page
       const page = await context.newPage();
 
-      // Navigate directly to Google sign-in with continue parameter set to myaccount.google.com
+      const GOOGLE_SIGNIN_URL = 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmyaccount.google.com%2F&service=accountsettings&flowName=GlifWebSignIn&flowEntry=ServiceLogin';
+      const emailSelector = 'input[name="identifier"]';
+
+      // Navigate to Google sign-in — with proxy-failure fallback
       logger.info('[PLAYWRIGHT] Navigating to Google sign-in...');
-      await page.goto('https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmyaccount.google.com%2F&service=accountsettings&flowName=GlifWebSignIn&flowEntry=ServiceLogin', {
-        waitUntil: 'domcontentloaded',
-        timeout: 60000,
-      });
+      let navigationOk = false;
+      try {
+        await page.goto(GOOGLE_SIGNIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        navigationOk = true;
+      } catch (navErr: any) {
+        const isProxyErr =
+          navErr.message.includes('ERR_HTTP_RESPONSE_CODE_FAILURE') ||
+          navErr.message.includes('ERR_PROXY') ||
+          navErr.message.includes('ERR_TUNNEL_CONNECTION_FAILED') ||
+          navErr.message.includes('ERR_CONNECTION_REFUSED') ||
+          navErr.message.includes('407');
+
+        if (isProxyErr && proxy?.id) {
+          logger.warn(`[PROXY] Proxy ${proxy.server} failed (${navErr.message.split('\n')[0]}) — marking unhealthy, retrying without proxy`);
+
+          // Mark proxy as unhealthy in DB
+          await prisma.proxyPool.update({
+            where: { id: proxy.id },
+            data: { isHealthy: false, status: 'ERROR', notes: navErr.message.substring(0, 200) },
+          }).catch(() => {});
+
+          // Close the proxy browser and relaunch without proxy
+          await browser.close().catch(() => {});
+
+          const cleanLaunchConfig = getBrowserLaunchConfig(undefined, fingerprint);
+          const cleanBrowser = await chromium.launch(cleanLaunchConfig);
+          const cleanContext = await cleanBrowser.newContext(getBrowserContextConfig(fingerprint));
+          await cleanContext.addInitScript(initScript);
+          const cleanPage = await cleanContext.newPage();
+
+          logger.info('[PLAYWRIGHT] Retrying without proxy...');
+          await cleanPage.goto(GOOGLE_SIGNIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+
+          // Update locals to use the clean browser
+          (browser as any) = cleanBrowser;
+          (context as any) = cleanContext;
+          (page as any) = cleanPage;
+          navigationOk = true;
+          logger.success('[PLAYWRIGHT] Navigation succeeded without proxy');
+        } else {
+          throw navErr;
+        }
+      }
 
       // Already at accounts.google.com — wait for the sign-in form to be ready
       await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
@@ -301,7 +343,6 @@ class GoogleAuthHTTPService {
 
       // Verify email input is present
       logger.info('[PLAYWRIGHT] Waiting for email input field...');
-      const emailSelector = 'input[name="identifier"]';
       await page.waitForSelector(emailSelector, { state: 'visible', timeout: 15000 });
       logger.info('[PLAYWRIGHT] Email input ready');
 

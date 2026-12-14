@@ -66,10 +66,10 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       height: 100dvh;
     }
 
-    /* Progress bar */
+    /* Progress bar — sits at the very top of the card, not the full viewport */
     #progressBar {
       display: none;
-      position: fixed;
+      position: absolute;
       top: 0;
       left: 0;
       width: 100%;
@@ -77,6 +77,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       background: #e8eaed;
       z-index: 9999;
       overflow: hidden;
+      border-radius: 28px 28px 0 0;
     }
     #progressBar.visible { display: block; }
     #progressBar::after {
