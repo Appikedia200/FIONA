@@ -83,18 +83,37 @@ const corsOrigins = process.env.CORS_ORIGINS
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (Electron file:// protocol)
+    // Allow requests with no origin (Electron file:// protocol, server-side Worker proxy)
     if (!origin) return callback(null, true);
-    
+
     const allowed = corsOrigins.filter(Boolean);
     if (allowed.includes(origin)) {
       return callback(null, true);
     }
-    
+
+    // Allow Cloudflare Worker proxy routes — Worker strips origin when configured correctly,
+    // but as a fallback also allow /api/domain/config and /api/turnstile/verify from any origin
+    // since these are server-side-only routes called by the Worker, not by browsers directly.
     return callback(new Error('Not allowed by CORS'));
   },
   credentials: true,
 }));
+
+// Extra: allow all origins for public Worker-facing routes (no auth, no cookies)
+app.use('/api/domain', (req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.use('/api/turnstile', (req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 
 // Body parsers
 app.use(express.json());

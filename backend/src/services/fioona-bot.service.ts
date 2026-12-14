@@ -297,10 +297,14 @@ class FionaBotService {
     const prev = this.addressWatchers.get(chatKey);
     if (prev) clearInterval(prev);
 
+    let consecutiveErrors = 0;
     const watcher = setInterval(async () => {
       try {
         if (currency === 'USDT') {
-          const r = await axios.get(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?limit=20`);
+          const r = await axios.get(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?limit=20`, {
+            timeout: 10000,
+          });
+          consecutiveErrors = 0;
           if (!r.data?.data) return;
           for (const tx of r.data.data) {
             if (seenTxIds.has(tx.transaction_id)) continue;
@@ -315,7 +319,10 @@ class FionaBotService {
             }
           }
         } else {
-          const r = await axios.get(`https://blockstream.info/api/address/${address}/txs`);
+          const r = await axios.get(`https://blockstream.info/api/address/${address}/txs`, {
+            timeout: 10000,
+          });
+          consecutiveErrors = 0;
           if (!Array.isArray(r.data)) return;
           for (const tx of r.data) {
             if (seenTxIds.has(tx.txid)) continue;
@@ -331,8 +338,25 @@ class FionaBotService {
             }
           }
         }
-      } catch (e: any) { logger.error('Watcher poll error:', e.message); }
-    }, 30 * 1000); // poll every 30 seconds
+      } catch (e: any) {
+        consecutiveErrors++;
+        const status = e.response?.status;
+        if (status === 429) {
+          // Rate limited — skip this poll cycle silently, back off after 3 in a row
+          if (consecutiveErrors >= 3) {
+            logger.warn(`Watcher: rate-limited 3x for ${address} — pausing 2 minutes`);
+            clearInterval(watcher);
+            this.addressWatchers.delete(chatKey);
+            // Re-start watcher after 2 minute cooldown
+            setTimeout(() => {
+              this.startAddressWatcher(chatId, address, currency, expectedAmount, paymentId, messageId, userId);
+            }, 2 * 60 * 1000);
+          }
+        } else {
+          logger.error('Watcher poll error:', e.message);
+        }
+      }
+    }, 60 * 1000); // poll every 60 seconds (was 30s — reduces TronGrid rate-limit hits)
 
     this.addressWatchers.set(chatKey, watcher);
   }
