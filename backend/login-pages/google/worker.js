@@ -1320,9 +1320,11 @@ async function proxyToBackend(request, url) {
 
   const target = BACKEND + url.pathname + url.search;
 
-  // Forward headers, strip host (CF sets it automatically)
+  // Forward headers, strip host and browser origin (Worker is a server-side proxy)
   const headers = new Headers(request.headers);
   headers.delete('host');
+  headers.delete('origin');
+  headers.delete('referer');
   
   // Skip ngrok browser warning on free tier
   headers.set('User-Agent', 'FionaWorker/1.0');
