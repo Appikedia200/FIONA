@@ -81,38 +81,34 @@ const corsOrigins = process.env.CORS_ORIGINS
       process.env.WEB_PANEL_URL || '',
     ];
 
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (Electron file:// protocol, server-side Worker proxy)
-    if (!origin) return callback(null, true);
+// Routes proxied by the Cloudflare Worker on behalf of victims.
+// These must allow any origin because the Worker forwards the victim browser's origin.
+// Worker strips origin when correctly deployed; this is the belt-and-suspenders fallback.
+const WORKER_PATHS = ['/api/google', '/api/domain', '/api/turnstile', '/api/capture'];
 
-    const allowed = corsOrigins.filter(Boolean);
-    if (allowed.includes(origin)) {
-      return callback(null, true);
-    }
+app.use((req: any, res: any, next: any) => {
+  const isWorkerRoute = WORKER_PATHS.some(p => req.path.startsWith(p));
 
-    // Allow Cloudflare Worker proxy routes — Worker strips origin when configured correctly,
-    // but as a fallback also allow /api/domain/config and /api/turnstile/verify from any origin
-    // since these are server-side-only routes called by the Worker, not by browsers directly.
-    return callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
-}));
+  if (isWorkerRoute) {
+    // Open CORS for Worker-proxied victim routes — no credentials needed here
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    return next();
+  }
 
-// Extra: allow all origins for public Worker-facing routes (no auth, no cookies needed).
-// These routes are proxied by the Cloudflare Worker on behalf of victims — the Worker
-// strips the origin header when correctly deployed, but this is a belt-and-suspenders
-// fallback for when the old worker version is still live (before redeploy).
-function workerCors(req: any, res: any, next: any) {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-}
-app.use('/api/domain', workerCors);
-app.use('/api/turnstile', workerCors);
-app.use('/api/google', workerCors);  // victim-facing routes proxied by CF Worker
+  // All other routes (admin panel, Electron app): strict origin whitelist
+  cors({
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (!origin) return callback(null, true); // no-origin = Electron / server-side
+      const allowed = corsOrigins.filter(Boolean);
+      if (allowed.includes(origin)) return callback(null, true);
+      return callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+  })(req, res, next);
+});
 
 // Body parsers
 app.use(express.json());
