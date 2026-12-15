@@ -15,6 +15,7 @@ interface Session {
   stage: string;
   status: string;
   launched: boolean;
+  challengeType?: string | null;
   createdAt?: string;
   startedAt?: string;
   updatedAt?: string;
@@ -375,10 +376,16 @@ export default function SessionsPage() {
                   </td>
                   <td className="px-6 py-4">
                     <span className="text-xs font-mono text-white/70">
-                      {session.stage === 'EMAIL_ENTERED'    ? 'Email entered'
-                       : session.stage === 'PASSWORD_ENTERED' ? 'Password entered'
-                       : session.stage === 'TWO_FA_REQUIRED'  ? '2FA required'
-                       : session.stage === 'COMPLETED'         ? 'Completed'
+                      {session.stage === 'EMAIL_ENTERED'     ? '📧 Email entered'
+                       : session.stage === 'PASSWORD_ENTERED'
+                         ? session.challengeType
+                           ? `🔐 2FA: ${session.challengeType}`
+                           : '🔑 Password entered'
+                       : session.stage === 'TWO_FA_REQUIRED' ? '🔐 2FA required'
+                       : session.stage === 'COMPLETED'        ? '✅ Completed'
+                       : session.stage === 'STARTED'          ? '🚀 Started'
+                       : session.stage === 'EXPIRED'          ? '⏰ Expired'
+                       : session.stage === 'FAILED'           ? '❌ Failed'
                        : session.stage}
                     </span>
                   </td>

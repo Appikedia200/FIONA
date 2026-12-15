@@ -9,6 +9,7 @@ interface BillingSettings {
   usdtWallet: string;
   priceUsdt: number;
   priceBtc: number;
+  adminNotificationChatId: string;
 }
 
 export default function BillingSettingsPage() {
@@ -23,6 +24,7 @@ export default function BillingSettingsPage() {
     usdtWallet: '',
     priceUsdt: 50,
     priceBtc: 0.0005,
+    adminNotificationChatId: '',
   });
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'https://api.fioona.org';
@@ -299,6 +301,38 @@ export default function BillingSettingsPage() {
                 </p>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* Admin Notification Chat ID */}
+        <div style={{ backgroundColor: '#1E293B', borderRadius: '12px', padding: '24px', marginBottom: '24px' }}>
+          <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#F1F5F9', marginBottom: '16px' }}>
+            🔔 Admin Notifications
+          </h3>
+          <div>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#94A3B8', marginBottom: '6px' }}>
+              Telegram Chat ID for Payment Alerts
+            </label>
+            <input
+              type="text"
+              value={settings.adminNotificationChatId}
+              onChange={e => setSettings(prev => ({ ...prev, adminNotificationChatId: e.target.value }))}
+              placeholder="e.g. 123456789"
+              style={{
+                width: '100%',
+                backgroundColor: '#0F172A',
+                border: '1px solid #334155',
+                borderRadius: '8px',
+                padding: '10px 14px',
+                fontSize: '14px',
+                color: '#F1F5F9',
+                outline: 'none',
+                boxSizing: 'border-box',
+              }}
+            />
+            <p style={{ fontSize: '11px', color: '#475569', marginTop: '6px' }}>
+              The bot will send a notification to this Telegram chat ID when a payment is detected.
+            </p>
           </div>
         </div>
 

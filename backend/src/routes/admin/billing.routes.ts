@@ -96,6 +96,10 @@ router.post('/payments/:paymentId/confirm', async (req: Request, res: Response) 
       return res.status(400).json({ success: false, error: 'Payment already processed' });
     }
 
+    if (!payment.userId) {
+      return res.status(400).json({ success: false, error: 'Payment has no linked user. Email must be collected first.' });
+    }
+
     // Calculate new expiresAt
     const subscription = await prisma.subscription.findUnique({
       where: { userId: payment.userId },
@@ -379,7 +383,7 @@ router.get('/settings', async (req: Request, res: Response) => {
  */
 router.post('/settings', async (req: Request, res: Response) => {
   try {
-    const { btcWallet, usdtWallet, priceUsdt, priceBtc } = req.body;
+    const { btcWallet, usdtWallet, priceUsdt, priceBtc, adminNotificationChatId } = req.body;
 
     const settings = await prisma.adminSettings.upsert({
       where: { id: 'singleton' },
@@ -389,12 +393,14 @@ router.post('/settings', async (req: Request, res: Response) => {
         usdtWallet,
         priceUsdt: parseFloat(priceUsdt) || 50,
         priceBtc: parseFloat(priceBtc) || 0.0005,
+        adminNotificationChatId: adminNotificationChatId || null,
       },
       update: {
         btcWallet,
         usdtWallet,
         priceUsdt: parseFloat(priceUsdt) || 50,
         priceBtc: parseFloat(priceBtc) || 0.0005,
+        adminNotificationChatId: adminNotificationChatId || null,
       },
     });
 

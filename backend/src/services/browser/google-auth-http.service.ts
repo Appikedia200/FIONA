@@ -6,7 +6,7 @@ import prisma from '../../config/database';
 // Patchright handles all stealth at CDP level automatically
 const chromium = playwrightChromium;
 
-export type TwoFactorType = 'push' | 'totp' | 'sms' | 'hardware' | 'none' | 'dp';
+export type TwoFactorType = 'push' | 'totp' | 'sms' | 'hardware' | 'none' | 'dp' | 'passkey';
 export type SessionStage = 'email' | 'password' | '2fa' | 'success' | 'error';
 
 export interface GoogleAuthResult {
@@ -611,15 +611,30 @@ class GoogleAuthHTTPService {
         }
 
         logger.info('[PLAYWRIGHT] 2FA challenge detected');
-        const twoFactorType = await this.detect2FAType(page);
+        let twoFactorType = await this.detect2FAType(page);
         const twoFactorHint = await this.extract2FAHint(page);
         logger.info(`[PLAYWRIGHT] 2FA type=${twoFactorType}, hint="${twoFactorHint}"`);
-        
+
+        // Passkey bypass — click "Try another way" if passkey is the initial challenge
+        if (twoFactorType === 'passkey') {
+          logger.info('[PLAYWRIGHT] Passkey challenge detected — attempting bypass via "Try another way"');
+          try {
+            const tryAnotherBtn = page.locator('text="Try another way"');
+            await tryAnotherBtn.click({ timeout: 5000 });
+            await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
+            await page.waitForTimeout(1500);
+            twoFactorType = await this.detect2FAType(page);
+            logger.info(`[PLAYWRIGHT] After bypass, 2FA type=${twoFactorType}`);
+          } catch (bypassErr: any) {
+            logger.warn(`[PLAYWRIGHT] Passkey bypass failed: ${bypassErr.message}`);
+          }
+        }
+
         // Record proxy success (reached 2FA = authentication working)
         if (session.proxyId) {
           await this.recordProxyResult(session.proxyId, true);
         }
-        
+
         return { success: true, stage: 'password', nextStage: '2fa', twoFactorType, twoFactorHint };
       }
 
@@ -874,9 +889,11 @@ class GoogleAuthHTTPService {
       // Check URL patterns
       const url = page.url();
       if (url.includes('/challenge/totp') || url.includes('/Challenge?')) return 'totp';
-      if (url.includes('/challenge/sms')) return 'sms';
+      if (url.includes('/challenge/sms') || url.includes('/challenge/ipp')) return 'sms';
       if (url.includes('/challenge/ootp') || url.includes('/challenge/az')) return 'push';
-      if (url.includes('/challenge/dp') || url.includes('/challenge/ipp')) return 'push';
+      if (url.includes('/challenge/dp')) return 'push';
+      if (url.includes('/challenge/ric')) return 'hardware';
+      if (url.includes('/challenge/pk')) return 'passkey';
 
       return 'none';
     } catch (error) {

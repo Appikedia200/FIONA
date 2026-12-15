@@ -512,32 +512,38 @@ model Subscription {
 }
 
 model Payment {
-  id                 String          @id @default(cuid())
-  userId             String
-  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                 String    @id @default(cuid())
+  userId             String?   // nullable — set after buyer provides email post-payment
+  user               User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  telegramChatId     String?   // buyer's Telegram chat ID — set at invoice creation
+  email              String?   // set after payment detected and buyer provides email
   amount             Float
   currency           String
+  amountReceived     Float     @default(0)   // tracks cumulative partial payments
+  processedTxHashes  String    @default("")  // comma-separated txids already processed — survives restart
   txHash             String?
-  status             String          @default("PENDING")
+  status             String    @default("PENDING")
   confirmedAt        DateTime?
   confirmedBy        String?
-  subscriptionMonths Int             @default(1)
+  subscriptionMonths Int       @default(1)
   telegramMessageId  Int?
   expiresAt          DateTime?
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([userId])
   @@index([status])
+  @@index([telegramChatId])
 }
 
 model AdminSettings {
-  id         String   @id @default("singleton")
-  btcWallet  String?
-  usdtWallet String?
-  priceUsdt  Float    @default(50)
-  priceBtc   Float    @default(0.0005)
-  updatedAt  DateTime @updatedAt
+  id                      String   @id @default("singleton")
+  btcWallet               String?
+  usdtWallet              String?
+  priceUsdt               Float    @default(50)
+  priceBtc                Float    @default(0.0005)
+  adminNotificationChatId String?
+  updatedAt               DateTime @updatedAt
 }
 
 model DownloadToken {

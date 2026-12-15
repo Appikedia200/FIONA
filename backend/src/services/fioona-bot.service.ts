@@ -29,6 +29,7 @@ class FionaBotService {
 
     this.setupHandlers();
     this.startVerificationJob();
+    this.resumeWatchers().catch((e: any) => logger.error('resumeWatchers failed:', e.message));
   }
 
   private setupHandlers() {
@@ -77,7 +78,6 @@ class FionaBotService {
       }
     });
 
-    // CHANGE 4: Replaced message handler
     this.bot.on('message', async (msg: any) => {
       if (!msg.text || msg.text.startsWith('/')) return;
       const chatId = msg.chat.id;
@@ -89,13 +89,18 @@ class FionaBotService {
       if (isTxHash) {
         await this.handleTxIdSubmission(chatId, text, msg.from?.username);
       } else if (text.includes('@') && text.includes('.')) {
-        // Could be email - handle in context of pending email requests
-        // No-op here; email is handled inside createInvoice flow
+        // Email — handled by context-specific listener added in onPaymentDetected; no-op here
       } else {
-        await this.bot!.sendMessage(chatId,
-          '\u274C Command not recognized.\n\nUse /start to see your options or tap the button below.',
-          { reply_markup: { inline_keyboard: [[{ text: '\uD83C\uDFE0 Main Menu', callback_data: 'back_main' }]] } }
-        );
+        // Only show "not recognized" if no pending email collection for this chat
+        const pendingPayment = await prisma.payment.findFirst({
+          where: { telegramChatId: chatId.toString(), status: 'AWAITING_EMAIL' },
+        }).catch(() => null);
+        if (!pendingPayment) {
+          await this.bot!.sendMessage(chatId,
+            '\u274C Command not recognized.\n\nUse /start to see your options or tap the button below.',
+            { reply_markup: { inline_keyboard: [[{ text: '\uD83C\uDFE0 Main Menu', callback_data: 'back_main' }]] } }
+          );
+        }
       }
     });
   }
@@ -179,66 +184,57 @@ class FionaBotService {
         return;
       }
       const address = currency === 'USDT' ? (settings.usdtWallet || '') : (settings.btcWallet || '');
+      if (!address) {
+        await this.bot!.sendMessage(chatId, '\u274C Payment address not configured. Contact support.');
+        return;
+      }
       const amount = currency === 'USDT' ? settings.priceUsdt : settings.priceBtc;
       const network = currency === 'USDT' ? 'USDT TRON (TRC20)' : 'BTC';
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
 
-      await this.bot!.sendMessage(chatId, '\uD83D\uDCE7 Please enter the email address for this purchase:');
+      // Detect if this chatId has an existing active account (renewal vs new)
+      const existingUser = await prisma.user.findUnique({ where: { telegramChatId: chatIdStr } });
+      const contextLabel = existingUser && existingUser.status === 'ACTIVE'
+        ? '\uD83D\uDD04 *Renewal* \u2014 This will extend your existing subscription.'
+        : '\uD83C\uDD95 *New Account* \u2014 Credentials will be delivered after payment.';
 
-      const emailHandler = async (msg: any) => {
-        if (msg.chat.id !== chatId || !msg.text || msg.text.startsWith('/')) return;
-        const email = msg.text.trim();
-        if (!email.includes('@') || !email.includes('.')) {
-          await this.bot!.sendMessage(chatId, '\u274C Invalid email format. Please try again:');
-          return;
-        }
-        this.bot!.removeListener('message', emailHandler);
-
-        let user = await prisma.user.findUnique({ where: { email } });
-        if (user) {
-          await prisma.user.update({ where: { id: user.id }, data: { telegramChatId: chatIdStr, telegramUsername: msg.from?.username } });
-        } else {
-          user = await prisma.user.create({
-            data: { email, password: '', role: 'TECHNICIAN', status: 'PENDING', telegramChatId: chatIdStr, telegramUsername: msg.from?.username },
-          });
-          await prisma.subscription.create({ data: { userId: user.id, status: 'PENDING', isLifetime: false } });
-        }
-        await this.sendInvoice(chatId, chatIdStr, user.id, email, currency, address, amount, network, expiresAt, settings);
-      };
-      this.bot!.on('message', emailHandler);
+      await this.sendInvoice(chatId, chatIdStr, currency, address, amount, network, expiresAt, contextLabel);
     } catch (error: any) {
       logger.error('Create invoice error:', error.message);
       await this.bot!.sendMessage(chatId, '\u274C Error creating invoice. Please try again.');
     }
   }
 
-  private async sendInvoice(chatId: number, chatIdStr: string, userId: string, email: string, currency: string, address: string, amount: number, network: string, expiresAt: Date, settings: any) {
+  private async sendInvoice(chatId: number, chatIdStr: string, currency: string, address: string, amount: number, network: string, expiresAt: Date, contextLabel: string) {
     try {
-      // Cancel existing pending orders for this user
+      // Cancel any existing AWAITING_PAYMENT invoices for this chat
       await prisma.payment.updateMany({
-        where: { userId, status: 'AWAITING_PAYMENT' },
+        where: { telegramChatId: chatIdStr, status: 'AWAITING_PAYMENT' },
         data: { status: 'EXPIRED' },
       });
 
       const invoiceText =
-        '\u2705 Invoice Created\n\n' +
+        '\u2705 *Invoice Created*\n\n' +
+        `${contextLabel}\n\n` +
         `\uD83D\uDCE6 Product: FIONA Agent Access\n` +
         `\uD83D\uDCC5 Plan: 1 Month\n` +
         `\uD83D\uDCB3 Pay with: ${network}\n` +
         `\uD83D\uDCCD Address: \`${address}\`\n` +
-        `\uD83D\uDCB5 Amount: ${amount} ${currency}\n` +
+        `\uD83D\uDCB5 Amount: *${amount} ${currency}*\n` +
         `\u23F3 Expires in: 60 Minutes\n\n` +
-        `\u23F3 Status: Awaiting Payment...\n\n` +
-        `\uD83D\uDCE6 Product will be delivered automatically after payment is detected.`;
+        `\uD83D\uDD04 Status: _Awaiting Payment..._\n\n` +
+        `Once payment is detected, you will be asked to provide your email to activate the account.`;
 
       const sent = await this.bot!.sendMessage(chatId, invoiceText, { parse_mode: 'Markdown' });
 
-      // Create Payment record with new AWAITING_PAYMENT status
+      // Create Payment record — no userId yet
       const payment = await prisma.payment.create({
         data: {
-          userId,
+          telegramChatId: chatIdStr,
           amount,
           currency,
+          amountReceived: 0,
+          processedTxHashes: '',
           status: 'AWAITING_PAYMENT',
           subscriptionMonths: 1,
           expiresAt,
@@ -246,9 +242,9 @@ class FionaBotService {
         },
       });
 
-      logger.success(`Invoice created for ${email}: ${payment.id} (${currency})`);
+      logger.success(`Invoice created for chat ${chatIdStr}: ${payment.id} (${currency})`);
 
-      // Cancel any existing timer for this user
+      // Cancel any existing timer for this chat
       const prev = this.orderTimeouts.get(chatIdStr);
       if (prev) clearTimeout(prev);
 
@@ -262,43 +258,95 @@ class FionaBotService {
         if (!p) return;
         await prisma.payment.update({ where: { id: payment.id }, data: { status: 'EXPIRED' } });
 
-        // Edit invoice message to expired
         try {
           await this.bot!.editMessageText(
-            '\u274C Invoice Expired\n\nNo payment was received within 60 minutes.\n\nSend /start to place a new order.',
-            { chat_id: chatId, message_id: sent.message_id }
+            '\u274C *Invoice Expired*\n\nNo payment was received within 60 minutes.\n\nSend /start to place a new order.',
+            { chat_id: chatId, message_id: sent.message_id, parse_mode: 'Markdown' }
           );
         } catch (e: any) {}
       }, 60 * 60 * 1000);
       this.orderTimeouts.set(chatIdStr, timer);
 
-      // Start address watcher (polls blockchain every 30s)
-      await this.startAddressWatcher(chatId, address, currency, amount, payment.id, sent.message_id, userId);
+      // Start address watcher
+      await this.startAddressWatcher(chatId, address, currency, amount, payment.id, sent.message_id);
 
     } catch (error: any) {
       logger.error('Send invoice error:', error.message);
     }
   }
 
-  // CHANGE 6: Address watcher + payment detected handler
-  private async startAddressWatcher(chatId: number, address: string, currency: string, expectedAmount: number, paymentId: string, messageId: number, userId: string) {
-    const seenTxIds = new Set<string>();
+  private async startAddressWatcher(chatId: number, address: string, currency: string, expectedAmount: number, paymentId: string, messageId: number) {
+    const chatKey = chatId.toString();
+
+    // Load previously seen txIds from DB so we survive restart
+    const paymentRecord = await prisma.payment.findUnique({ where: { id: paymentId } }).catch(() => null);
+    const seenTxIds = new Set<string>(
+      paymentRecord?.processedTxHashes
+        ? paymentRecord.processedTxHashes.split(',').filter(Boolean)
+        : []
+    );
+    let currentAmountReceived = paymentRecord?.amountReceived ?? 0;
+
+    // Seed seenTxIds with existing blockchain transactions at watcher start
     try {
       if (currency === 'USDT') {
         const r = await axios.get(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?limit=20`);
-        if (r.data?.data) r.data.data.forEach((tx: any) => seenTxIds.add(tx.transaction_id));
+        if (r.data?.data) r.data.data.forEach((tx: any) => {
+          if (!seenTxIds.has(tx.transaction_id)) seenTxIds.add(tx.transaction_id);
+        });
       } else {
         const r = await axios.get(`https://blockstream.info/api/address/${address}/txs`);
-        if (Array.isArray(r.data)) r.data.forEach((tx: any) => seenTxIds.add(tx.txid));
+        if (Array.isArray(r.data)) r.data.forEach((tx: any) => {
+          if (!seenTxIds.has(tx.txid)) seenTxIds.add(tx.txid);
+        });
       }
     } catch (e: any) {}
 
-    const chatKey = chatId.toString();
+    // Cancel any existing watcher for this chat
     const prev = this.addressWatchers.get(chatKey);
     if (prev) clearInterval(prev);
 
+    const persistSeenIds = async () => {
+      await prisma.payment.update({
+        where: { id: paymentId },
+        data: {
+          processedTxHashes: Array.from(seenTxIds).join(','),
+          amountReceived: currentAmountReceived,
+        },
+      }).catch(() => {});
+    };
+
+    const handleNewTx = async (txId: string, amt: number) => {
+      seenTxIds.add(txId);
+      await persistSeenIds();
+      currentAmountReceived += amt;
+
+      if (currentAmountReceived >= expectedAmount * 0.99) {
+        // Full payment reached
+        clearInterval(watcher);
+        this.addressWatchers.delete(chatKey);
+        await this.onPaymentDetected(chatId, messageId, paymentId, txId, currentAmountReceived, currency);
+      } else {
+        // Partial payment — notify and keep watching
+        const remaining = (expectedAmount - currentAmountReceived).toFixed(6);
+        try {
+          await this.bot!.sendMessage(chatId,
+            `\u26A0\uFE0F *Partial Payment Received*\n\n` +
+            `Received: ${amt} ${currency}\n` +
+            `Total so far: ${currentAmountReceived} ${currency}\n` +
+            `Still needed: ${remaining} ${currency}\n\n` +
+            `Please send the remaining amount to the same address.`,
+            { parse_mode: 'Markdown' }
+          );
+        } catch (e: any) {}
+      }
+    };
+
     let consecutiveErrors = 0;
-    const watcher = setInterval(async () => {
+    // Declare watcher before handleNewTx but assign after (closure reference)
+    let watcher: NodeJS.Timeout;
+
+    watcher = setInterval(async () => {
       try {
         if (currency === 'USDT') {
           const r = await axios.get(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?limit=20`, {
@@ -308,15 +356,9 @@ class FionaBotService {
           if (!r.data?.data) return;
           for (const tx of r.data.data) {
             if (seenTxIds.has(tx.transaction_id)) continue;
-            seenTxIds.add(tx.transaction_id);
             if (tx.to !== address) continue;
             const amt = parseInt(tx.value || '0') / 1000000;
-            if (amt >= expectedAmount * 0.99) {
-              clearInterval(watcher);
-              this.addressWatchers.delete(chatKey);
-              await this.onPaymentDetected(chatId, messageId, paymentId, tx.transaction_id, amt, currency, userId);
-              return;
-            }
+            await handleNewTx(tx.transaction_id, amt);
           }
         } else {
           const r = await axios.get(`https://blockstream.info/api/address/${address}/txs`, {
@@ -326,90 +368,143 @@ class FionaBotService {
           if (!Array.isArray(r.data)) return;
           for (const tx of r.data) {
             if (seenTxIds.has(tx.txid)) continue;
-            seenTxIds.add(tx.txid);
             const output = tx.vout?.find((o: any) => o.scriptpubkey_address === address);
             if (!output) continue;
             const amt = output.value / 100000000;
-            if (amt >= expectedAmount * 0.99) {
-              clearInterval(watcher);
-              this.addressWatchers.delete(chatKey);
-              await this.onPaymentDetected(chatId, messageId, paymentId, tx.txid, amt, currency, userId);
-              return;
-            }
+            await handleNewTx(tx.txid, amt);
           }
         }
       } catch (e: any) {
         consecutiveErrors++;
         const status = e.response?.status;
         if (status === 429) {
-          // Rate limited — skip this poll cycle silently, back off after 3 in a row
           if (consecutiveErrors >= 3) {
             logger.warn(`Watcher: rate-limited 3x for ${address} — pausing 2 minutes`);
             clearInterval(watcher);
             this.addressWatchers.delete(chatKey);
-            // Re-start watcher after 2 minute cooldown
             setTimeout(() => {
-              this.startAddressWatcher(chatId, address, currency, expectedAmount, paymentId, messageId, userId);
+              this.startAddressWatcher(chatId, address, currency, expectedAmount, paymentId, messageId);
             }, 2 * 60 * 1000);
           }
         } else {
           logger.error('Watcher poll error:', e.message);
         }
       }
-    }, 60 * 1000); // poll every 60 seconds (was 30s — reduces TronGrid rate-limit hits)
+    }, 60 * 1000);
 
     this.addressWatchers.set(chatKey, watcher);
   }
 
-  private async onPaymentDetected(chatId: number, messageId: number, paymentId: string, txHash: string, amount: number, currency: string, userId: string) {
+  private async onPaymentDetected(chatId: number, messageId: number, paymentId: string, txHash: string, amount: number, currency: string) {
     try {
       // Cancel expiry timer
       const timer = this.orderTimeouts.get(chatId.toString());
       if (timer) { clearTimeout(timer); this.orderTimeouts.delete(chatId.toString()); }
 
-      // Update payment record
+      // Update payment record to AWAITING_EMAIL
       await prisma.payment.update({
         where: { id: paymentId },
-        data: { status: 'DETECTED', txHash },
+        data: { status: 'AWAITING_EMAIL', txHash, amountReceived: amount },
       });
 
-      // Edit invoice message to show detected
+      // Notify admin if configured
+      try {
+        const settings = await prisma.adminSettings.findUnique({ where: { id: 'singleton' } });
+        if (settings?.adminNotificationChatId) {
+          await this.bot!.sendMessage(
+            parseInt(settings.adminNotificationChatId),
+            `\uD83D\uDCB0 *Payment Detected*\n\nAmount: ${amount} ${currency}\nTxHash: \`${txHash}\`\nPaymentId: \`${paymentId}\``,
+            { parse_mode: 'Markdown' }
+          );
+        }
+      } catch (e: any) {}
+
+      // Edit invoice message to show payment received — now asking for email
       try {
         await this.bot!.editMessageText(
-          '\u2705 Invoice\n\n' +
-          `\uD83D\uDCE6 Product: FIONA Agent Access\n` +
-          `\uD83D\uDCC5 Plan: 1 Month\n` +
-          `\uD83D\uDCB3 Currency: ${currency}\n` +
-          `\uD83D\uDCB5 Amount: ${amount} ${currency}\n` +
-          `\uD83D\uDD11 TxID: \`${txHash.substring(0, 20)}...\`\n\n` +
-          `\uD83D\uDCB3 Status: Paid \u2013 Verifying...\n\n` +
-          `\uD83D\uDCE6 Activating your account...`,
+          `\u2705 *Payment Received!*\n\n` +
+          `Amount: ${amount} ${currency}\n` +
+          `TxID: \`${txHash.substring(0, 20)}...\`\n\n` +
+          `\uD83D\uDCE7 Please reply with your *email address* to activate your account.`,
           { chat_id: chatId, message_id: messageId, parse_mode: 'Markdown' }
         );
       } catch (e: any) {}
 
-      logger.success(`Payment detected: ${txHash} for payment ${paymentId}`);
+      // Now ask for email
+      await this.bot!.sendMessage(chatId,
+        '\uD83D\uDCE7 Please enter the *email address* for this purchase:\n\n_(We will create or extend your account with this email)_',
+        { parse_mode: 'Markdown' }
+      );
+
+      // Listen for email
+      const emailHandler = async (msg: any) => {
+        if (msg.chat.id !== chatId || !msg.text || msg.text.startsWith('/')) return;
+        const email = msg.text.trim();
+        if (!email.includes('@') || !email.includes('.')) {
+          await this.bot!.sendMessage(chatId, '\u274C Invalid email format. Please try again:');
+          return;
+        }
+        this.bot!.removeListener('message', emailHandler);
+        await this.activateAccount(chatId, paymentId, email, amount, currency, msg.from?.username);
+      };
+      this.bot!.on('message', emailHandler);
+
+      logger.success(`Payment detected: ${txHash} for payment ${paymentId} — awaiting email from chat ${chatId}`);
     } catch (error: any) {
       logger.error('On payment detected error:', error.message);
     }
   }
 
-  // CHANGE 7: Replaced handleTxIdSubmission — matches TxID to open order
+  private async activateAccount(chatId: number, paymentId: string, email: string, amount: number, currency: string, username?: string) {
+    try {
+      const chatIdStr = chatId.toString();
+
+      // Find or create user
+      let user = await prisma.user.findUnique({ where: { email } });
+      if (user) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { telegramChatId: chatIdStr, telegramUsername: username },
+        });
+      } else {
+        user = await prisma.user.create({
+          data: {
+            email,
+            password: '',
+            role: 'TECHNICIAN',
+            status: 'PENDING',
+            telegramChatId: chatIdStr,
+            telegramUsername: username,
+          },
+        });
+        await prisma.subscription.create({
+          data: { userId: user.id, status: 'PENDING', isLifetime: false },
+        });
+      }
+
+      // Link payment to user
+      const payment = await prisma.payment.update({
+        where: { id: paymentId },
+        data: { userId: user.id, email, status: 'DETECTED' },
+        include: { user: true },
+      });
+
+      // Confirm the payment (creates/extends subscription, sends credentials)
+      await this.confirmPayment(payment, amount);
+
+    } catch (error: any) {
+      logger.error('activateAccount error:', error.message);
+      await this.bot!.sendMessage(chatId, '\u274C Error activating account. Please contact support.');
+    }
+  }
+
   private async handleTxIdSubmission(chatId: number, txHash: string, username?: string) {
     try {
       const chatIdStr = chatId.toString();
-      const user = await prisma.user.findUnique({ where: { telegramChatId: chatIdStr } });
 
-      if (!user) {
-        await this.bot!.sendMessage(chatId,
-          '\u274C No active order found.\n\nPlease use /start and click Buy Access to create an order first.'
-        );
-        return;
-      }
-
-      // Find their open order
+      // Find open order by telegramChatId (new flow — no userId required)
       const openOrder = await prisma.payment.findFirst({
-        where: { userId: user.id, status: { in: ['AWAITING_PAYMENT', 'DETECTED'] } },
+        where: { telegramChatId: chatIdStr, status: { in: ['AWAITING_PAYMENT', 'AWAITING_EMAIL'] } },
         orderBy: { createdAt: 'desc' },
       });
 
@@ -426,7 +521,7 @@ class FionaBotService {
         { parse_mode: 'Markdown' }
       );
 
-      // Update the order with the TxID for the background verifier to pick up
+      // Update the order with the TxID — watcher will process it automatically
       await prisma.payment.update({
         where: { id: openOrder.id },
         data: { txHash, status: 'DETECTED' },
@@ -713,6 +808,32 @@ class FionaBotService {
 
     } catch (error: any) {
       logger.error('Confirm payment error:', error.message);
+    }
+  }
+
+  private async resumeWatchers() {
+    try {
+      const activePayments = await prisma.payment.findMany({
+        where: { status: 'AWAITING_PAYMENT' },
+      });
+      if (activePayments.length === 0) return;
+
+      logger.info(`Resuming ${activePayments.length} payment watchers after restart...`);
+      const settings = await prisma.adminSettings.findUnique({ where: { id: 'singleton' } });
+      if (!settings) return;
+
+      for (const payment of activePayments) {
+        if (!payment.telegramChatId) continue;
+        const chatId = parseInt(payment.telegramChatId);
+        const address = payment.currency === 'USDT' ? (settings.usdtWallet || '') : (settings.btcWallet || '');
+        if (!address) continue;
+        await this.startAddressWatcher(
+          chatId, address, payment.currency, payment.amount, payment.id,
+          payment.telegramMessageId || 0
+        );
+      }
+    } catch (error: any) {
+      logger.error('resumeWatchers error:', error.message);
     }
   }
 

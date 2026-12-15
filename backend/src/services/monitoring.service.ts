@@ -36,6 +36,7 @@ export class MonitoringService {
       const annotated = sessions.map((session: any) => ({
         ...session,
         launched: !!resourceManager.getSession(session.id),
+        stage: session.status,
       }));
       return {
         success: true,
@@ -103,6 +104,7 @@ export class MonitoringService {
       const annotated = sessions.map((session: any) => ({
         ...session,
         launched: !!resourceManager.getSession(session.id),
+        stage: session.status,
       }));
       return {
         success: true,
