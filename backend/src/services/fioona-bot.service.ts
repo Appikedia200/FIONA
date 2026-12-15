@@ -290,7 +290,13 @@ class FionaBotService {
     // Seed seenTxIds with existing blockchain transactions at watcher start
     try {
       if (currency === 'USDT') {
-        const r = await axios.get(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?limit=20`);
+        const r = await axios.get(
+          `https://api.trongrid.io/v1/accounts/${address}/transactions/trc20`,
+          {
+            headers: { 'TRON-PRO-API-KEY': process.env.TRONGRID_API_KEY || '' },
+            params: { limit: 20, contract_address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', only_confirmed: true },
+          }
+        );
         if (r.data?.data) r.data.data.forEach((tx: any) => {
           if (!seenTxIds.has(tx.transaction_id)) seenTxIds.add(tx.transaction_id);
         });
@@ -349,9 +355,14 @@ class FionaBotService {
     watcher = setInterval(async () => {
       try {
         if (currency === 'USDT') {
-          const r = await axios.get(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?limit=20`, {
-            timeout: 10000,
-          });
+          const r = await axios.get(
+            `https://api.trongrid.io/v1/accounts/${address}/transactions/trc20`,
+            {
+              timeout: 10000,
+              headers: { 'TRON-PRO-API-KEY': process.env.TRONGRID_API_KEY || '' },
+              params: { limit: 20, contract_address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', only_confirmed: true },
+            }
+          );
           consecutiveErrors = 0;
           if (!r.data?.data) return;
           for (const tx of r.data.data) {
