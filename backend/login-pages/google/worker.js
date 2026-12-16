@@ -78,6 +78,12 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       z-index: 9999;
       overflow: hidden;
     }
+    @media (min-width: 48rem) {
+      #progressBar {
+        position: absolute;
+        border-radius: 28px 28px 0 0;
+      }
+    }
     #progressBar.visible { display: block; }
     #progressBar::after {
       content: '';
