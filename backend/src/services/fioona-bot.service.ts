@@ -549,7 +549,9 @@ class FionaBotService {
   // Blockchain verification functions — UNCHANGED
   private async verifyTronTransaction(txHash: string, expectedWallet: string, expectedAmount: number): Promise<{ confirmed: boolean; amount: number; confirmations: number }> {
     try {
-      const response = await axios.get(`https://api.trongrid.io/v1/transactions/${txHash}/events`);
+      const response = await axios.get(`https://api.trongrid.io/v1/transactions/${txHash}/events`, {
+        headers: { 'TRON-PRO-API-KEY': process.env.TRONGRID_API_KEY || '' },
+      });
 
       if (!response.data || !response.data.data) {
         return { confirmed: false, amount: 0, confirmations: 0 };
@@ -574,7 +576,9 @@ class FionaBotService {
         return { confirmed: false, amount, confirmations: 0 };
       }
 
-      const txInfoResponse = await axios.get(`https://api.trongrid.io/wallet/gettransactioninfobyid?value=${txHash}`);
+      const txInfoResponse = await axios.get(`https://api.trongrid.io/wallet/gettransactioninfobyid?value=${txHash}`, {
+        headers: { 'TRON-PRO-API-KEY': process.env.TRONGRID_API_KEY || '' },
+      });
       const confirmations = txInfoResponse.data?.blockNumber ? 1 : 0;
 
       return { confirmed: confirmations > 0, amount, confirmations };
